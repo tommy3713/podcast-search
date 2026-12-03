@@ -8,6 +8,7 @@ import { EpisodeRow } from '@/components/EpisodeRow';
 import { OnThisDay } from '@/components/OnThisDay';
 import { Pager } from '@/components/Pager';
 import { countEpisodes, getEpisode, latestEpisodeNo, listEpisodes, oldestEpisodeNo } from '@/lib/episodes';
+import { FEED_PATH } from '@/lib/feed';
 import { formatDate, minutes, monthLabel, taipeiDate } from '@/lib/format';
 import { onThisDay } from '@/lib/on-this-day';
 import { clampPage, PER_PAGE, pageCount, pageOffset } from '@/lib/paging';
@@ -24,7 +25,10 @@ type Props = { searchParams: Promise<{ page?: string; ep?: string }> };
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const total = await countEpisodes();
   const page = total ? clampPage((await searchParams).page, total) : 1;
-  if (page === 1) return { alternates: { canonical: '/' }, ...shareMetadata(`${SITE_NAME}｜股癌 Gooaye 每集重點・逐字稿`, '/') };
+  // The feed is linked here only: a page's own `alternates` replaces the layout's whole, so
+  // linking it from the layout would drop it from every page with a canonical URL
+  if (page === 1)
+    return { alternates: { canonical: '/', types: { 'application/atom+xml': FEED_PATH } }, ...shareMetadata(`${SITE_NAME}｜股癌 Gooaye 每集重點・逐字稿`, '/') };
   const title = `所有集數・第 ${page} 頁・${SITE_NAME}`;
   return { title: { absolute: title }, alternates: { canonical: `/?page=${page}` }, ...shareMetadata(title, `/?page=${page}`) };
 }
