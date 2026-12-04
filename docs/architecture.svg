@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="675" viewBox="0 0 1200 675" font-family="-apple-system, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#537395"/>
+    </marker>
+    <style>
+      .title { font-size: 26px; font-weight: 700; fill: #1f2d3d; }
+      .sub { font-size: 15px; fill: #5b6b7c; }
+      .col { font-size: 13px; font-weight: 700; letter-spacing: 0.08em; fill: #537395; }
+      .card { fill: #ffffff; stroke: #d3dce6; stroke-width: 1.2; }
+      .h { font-size: 15px; font-weight: 700; fill: #1f2d3d; }
+      .t { font-size: 13px; fill: #4a5a6b; }
+      .tb { font-size: 13px; fill: #1f2d3d; font-weight: 600; }
+      .flow { stroke: #537395; stroke-width: 2; fill: none; marker-end: url(#arrow); }
+      .pill { fill: #e4f7f0; }
+      .pt { font-size: 12px; fill: #2c6b57; font-weight: 600; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="675" fill="#f6f8fb"/>
+  <rect x="0" y="0" width="1200" height="6" fill="#6ad7b4"/>
+
+  <text x="40" y="52" class="title">Gooaye Search: how it works</text>
+  <text x="40" y="78" class="sub">Search and AI Q&amp;A over every episode of a 700+ episode podcast · TypeScript · one small VPS</text>
+
+  <!-- Column labels -->
+  <text x="40" y="110" class="col">INGEST · TWICE A WEEK</text>
+  <text x="430" y="110" class="col">ONE SQLITE FILE</text>
+  <text x="830" y="110" class="col">WEB · NEXT.JS</text>
+
+  <!-- Ingest column -->
+  <rect x="40" y="122" width="330" height="54" rx="10" class="card"/>
+  <text x="58" y="146" class="h">New episode in the RSS feed</text>
+  <text x="58" y="166" class="t">Worker polls on release days, downloads the MP3</text>
+
+  <rect x="40" y="194" width="330" height="70" rx="10" class="card"/>
+  <text x="58" y="218" class="h">Transcribe · Groq Whisper</text>
+  <text x="58" y="238" class="t">Re-runs windows Whisper dropped or invented</text>
+  <text x="58" y="256" class="t">Fixes known mishearings with editable rules</text>
+
+  <rect x="40" y="282" width="330" height="70" rx="10" class="card"/>
+  <text x="58" y="306" class="h">Summarize · GPT-5.5</text>
+  <text x="58" y="326" class="t">Chapters, key points, stocks and mentions,</text>
+  <text x="58" y="344" class="t">validated with zod, timestamps checked</text>
+
+  <rect x="40" y="370" width="330" height="70" rx="10" class="card"/>
+  <text x="58" y="394" class="h">Chunk and index</text>
+  <text x="58" y="414" class="t">~600-character passages, embedded together</text>
+  <text x="58" y="432" class="t">with the summary; swapped live in one transaction</text>
+
+  <path d="M205,176 L205,192" class="flow"/>
+  <path d="M205,264 L205,280" class="flow"/>
+  <path d="M205,352 L205,368" class="flow"/>
+  <path d="M370,405 L428,405" class="flow"/>
+
+  <!-- Database -->
+  <rect x="430" y="122" width="340" height="318" rx="12" fill="#ffffff" stroke="#537395" stroke-width="1.6"/>
+  <path d="M430,134 a12,12 0 0 1 12,-12 h316 a12,12 0 0 1 12,12 v32 h-340 z" fill="#537395"/>
+  <text x="450" y="151" font-size="15" font-weight="700" fill="#ffffff">SQLite + sqlite-vec</text>
+
+  <text x="450" y="194" class="tb">Episodes, transcripts, summaries</text>
+  <text x="450" y="212" class="t">and every mention (stocks, food, travel…)</text>
+  <line x1="450" y1="226" x2="750" y2="226" stroke="#e3e9ef"/>
+  <text x="450" y="250" class="tb">Keywords</text>
+  <text x="560" y="250" class="t">FTS5 trigram index</text>
+  <text x="450" y="276" class="tb">Meaning</text>
+  <text x="560" y="276" class="t">vectors, 1536 dims</text>
+  <text x="450" y="302" class="tb">Sound</text>
+  <text x="560" y="302" class="t">pinyin index, for misheard names</text>
+  <line x1="450" y1="318" x2="750" y2="318" stroke="#e3e9ef"/>
+  <text x="450" y="342" class="tb">Q&amp;A log</text>
+  <text x="560" y="342" class="t">deleted after 30 days</text>
+  <text x="450" y="368" class="tb">Corrections</text>
+  <text x="560" y="368" class="t">admin edits, listener reports</text>
+  <rect x="450" y="388" width="300" height="34" rx="8" class="pill"/>
+  <text x="600" y="410" text-anchor="middle" class="pt">Web reads read-only; writes only what users send</text>
+
+  <path d="M770,149 L828,149" class="flow"/>
+  <path d="M770,300 L828,300" class="flow"/>
+
+  <!-- Web column -->
+  <rect x="830" y="122" width="330" height="54" rx="10" class="card"/>
+  <text x="848" y="146" class="h">Pages</text>
+  <text x="848" y="166" class="t">Episodes, stocks, topics, sponsors, search</text>
+
+  <rect x="830" y="194" width="330" height="246" rx="10" fill="#ffffff" stroke="#6ad7b4" stroke-width="2"/>
+  <text x="848" y="220" class="h">/ask · AI agent (GPT-5.4-mini)</text>
+  <text x="848" y="240" class="t">Tool calling, up to 4 searches, 30 s limit</text>
+  <rect x="848" y="254" width="294" height="62" rx="8" fill="#f3f6fa"/>
+  <text x="862" y="276" class="tb">search_transcript</text>
+  <text x="862" y="296" class="t">keyword + vector + summary rankings,</text>
+  <text x="862" y="311" class="t">fused with reciprocal rank fusion</text>
+  <rect x="848" y="324" width="294" height="36" rx="8" fill="#f3f6fa"/>
+  <text x="862" y="347" class="tb">search_mentions</text>
+  <text x="990" y="347" class="t">structured lookups</text>
+  <text x="848" y="384" class="t">Answers cite passages as [n]; code, not the</text>
+  <text x="848" y="402" class="t">model, labels each line with its episodes</text>
+  <text x="848" y="426" class="t">Moderation · quotas · untrusted text escaped</text>
+
+  <!-- Bottom row -->
+  <rect x="40" y="466" width="360" height="160" rx="12" class="card"/>
+  <text x="60" y="494" class="col">HOSTING</text>
+  <text x="60" y="522" class="tb">Cloudflare → Caddy → Docker</text>
+  <text x="60" y="544" class="t">Web and worker containers on one Vultr VPS</text>
+  <text x="60" y="564" class="t">(1 vCPU, 2 GB); only Cloudflare reaches the web ports</text>
+  <text x="60" y="592" class="tb">Nightly backup to Cloudflare R2</text>
+  <text x="60" y="612" class="t">integrity-checked, with a restore drill</text>
+
+  <rect x="420" y="466" width="360" height="160" rx="12" class="card"/>
+  <text x="440" y="494" class="col">DELIVERY</text>
+  <text x="440" y="522" class="tb">Pull request → CI → merge → deploy</text>
+  <text x="440" y="544" class="t">Typecheck, unit tests, deploy-script smoke test,</text>
+  <text x="440" y="564" class="t">both Docker images built on every PR</text>
+  <text x="440" y="592" class="tb">Deploy checks the site, rolls back on failure</text>
+  <text x="440" y="612" class="t">and waits for the worker to go idle</text>
+
+  <rect x="800" y="466" width="360" height="160" rx="12" fill="#ffffff" stroke="#6ad7b4" stroke-width="2"/>
+  <text x="820" y="494" class="col">QUALITY</text>
+  <text x="820" y="522" class="tb">Eval set: 95 questions × 3 runs</text>
+  <text x="820" y="544" class="t">Rule checks, an LLM judge, and a second model</text>
+  <text x="820" y="564" class="t">checking each citation supports its line</text>
+  <text x="820" y="592" class="tb">Monitoring</text>
+  <text x="820" y="612" class="t">Telegram bot, heartbeat, uptime check</text>
+
+  <text x="40" y="656" class="sub" font-size="13">gooaye-notes.com · github.com/tommy3713/podcast-search · unofficial fan site</text>
+</svg>
