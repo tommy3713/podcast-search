@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Fragment, memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AskEvent, Source } from '@/lib/ask/agent';
 import { citedOrder, episodeLabel, groupBlocks, labelBlocks, type LabeledBlock, OTHER_SOURCES_SHOWN, otherSources, parseAnswer, splitEvents } from '@/lib/ask/render';
+import { takeQuestion } from '@/lib/ask/handoff';
 import { previewParts, type SourceFocus, sourceFocus, sourceHref, termFocus } from '@/lib/ask/focus';
 import { formatDate } from '@/lib/format';
 import { formatTimestamp } from '@/lib/summary';
@@ -88,6 +89,15 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
   useEffect(() => {
     if (loaded.current && !busy) save(msgs);
   }, [msgs, busy]);
+  // A question asked from another page of this site (handoff.ts) is sent on arrival; any other
+  // ?q= only fills the box. In a timer so that React's development double run of effects takes
+  // it once, after the kept answers are in.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (takeQuestion(initialQuestion)) askRef.current(initialQuestion);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialQuestion]);
 
   const update = (id: string, f: (m: Msg) => Msg) => setMsgs((all) => all.map((m) => (m.id === id ? f(m) : m)));
 
@@ -99,6 +109,9 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
     await run({ q: text }, { question: text });
   }
+
+  const askRef = useRef(ask);
+  askRef.current = ask;
 
   // 擴大搜尋: the same question once more, broader, as a new answer below; free, so not
   // stopped by a used-up quota. Marked at once, and saved at once (the list is only saved

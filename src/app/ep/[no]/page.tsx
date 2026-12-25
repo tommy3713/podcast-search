@@ -1,19 +1,22 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { EpisodeAsk } from '@/components/AskBox';
 import { Badge, EpName } from '@/components/Badge';
 import { EpisodeMore, EpisodeStepper } from '@/components/EpisodeNav';
 import { EpisodeView } from '@/components/EpisodeView';
+import { ANON_DAILY_LIMIT, USER_DAILY_LIMIT } from '@/lib/ask/quota';
+import { episodeQuestions } from '@/lib/ask/suggest';
 import { currentUser } from '@/lib/auth';
 import { adjacentEpisodes, episodeIndex, episodesByNo, getEpisode, parseEpisodeNo } from '@/lib/episodes';
 import { formatDate, groupParagraphs, minutes } from '@/lib/format';
 import { pageHref, pageOfIndex } from '@/lib/paging';
 import { relatedEpisodes } from '@/lib/related';
 import { episodeDescription, episodeJsonLd, episodeTitle, SITE_NAME } from '@/lib/seo';
-import { stockIndex } from '@/lib/stock-pages';
+import { stockData } from '@/lib/stock-pages';
 import { sponsorHref, sponsorOf } from '@/lib/sponsors';
-import { TOPIC_CATEGORIES, topicHref, topicOf } from '@/lib/topics';
-import { stockFor, stockHref } from '@/lib/stocks';
+import { findTopic, TOPIC_CATEGORIES, topicHref, topicOf, topicQuestion } from '@/lib/topics';
+import { stockFor, stockHref, stockQuestion } from '@/lib/stocks';
 import { findFocus, parseHighlight } from '@/lib/transcript-focus';
 
 type Props = {
@@ -66,7 +69,7 @@ export default async function EpisodePage({ params, searchParams }: Props) {
     await relatedEpisodes(ep.no, [adjacent.prev?.no, adjacent.next?.no].filter((n) => n !== undefined)),
   );
   // Each stock's page with every episode that talks about it; null for the few without one
-  const stocks = await stockIndex();
+  const { index: stocks, topics } = await stockData();
   const stockHrefs = ep.summary.stocks.map((s) => {
     const stock = stockFor(stocks, s.name, s.code);
     return stock ? stockHref(stock) : null;
@@ -82,6 +85,25 @@ export default async function EpisodePage({ params, searchParams }: Props) {
     const s = c.ad ? sponsorOf(c) : null;
     return s ? sponsorHref(s) : null;
   });
+
+  // 問這一集 also suggests what to ask across episodes: the thing of this episode the most others
+  // bring up, and the company the fewest do (of those in 5 or more, so there is something to
+  // find): by the most, it would be 台積電 under nearly every episode
+  const topic = ep.summary.mentions
+    .map((m) => {
+      const cat = TOPIC_CATEGORIES.find((c) => c.category === m.category);
+      return cat ? findTopic(topics, cat.slug, m.name) : null;
+    })
+    .filter((x) => x !== null && x.episodes.length > 1)
+    .sort((a, b) => b!.episodes.length - a!.episodes.length)[0];
+  const stock = ep.summary.stocks
+    .map((s) => stockFor(stocks, s.name, s.code))
+    .filter((x) => x !== null && x.episodes.length >= 5)
+    .sort((a, b) => a!.episodes.length - b!.episodes.length)[0];
+  const questions = episodeQuestions(ep.no, ep.summary, [...(topic ? [topicQuestion(topic)] : []), ...(stock ? [stockQuestion(stock)] : [])]);
+
+  // The root layout reads the session for the header already
+  const signedIn = (await currentUser()) !== null;
 
   return (
     <>
@@ -106,6 +128,7 @@ export default async function EpisodePage({ params, searchParams }: Props) {
           <p className="sum">{ep.summary.line}</p>
         </div>
       </div>
+      <EpisodeAsk key={ep.no} episode={ep.no} questions={questions} quota={{ limit: signedIn ? USER_DAILY_LIMIT : ANON_DAILY_LIMIT, signedIn }} />
       <EpisodeView
         audioUrl={ep.audioUrl}
         duration={ep.duration ?? ep.segments.at(-1)?.end ?? 0}
@@ -119,8 +142,7 @@ export default async function EpisodePage({ params, searchParams }: Props) {
         focus={focus && { text: focus.text, hit: focus.hit }}
         seek={ep.seek}
         episode={ep.no}
-        // The root layout reads the session for the header already
-        signedIn={(await currentUser()) !== null}
+        signedIn={signedIn}
       />
       <EpisodeMore {...adjacent} related={related} />
     </>

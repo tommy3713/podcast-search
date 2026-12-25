@@ -19,6 +19,11 @@ export default function EpisodeLoading() {
           <Bar w="90%" />
         </div>
       </div>
+      <div className="card ep-ask">
+        <Bar w="100%" h={44} r={10} />
+        <Bar w="75%" h={28} r={6} />
+        <Bar w="50%" h={13} />
+      </div>
       <div className="player">
         <span className="skel-span">
           <Bar w="100%" h={28} />
