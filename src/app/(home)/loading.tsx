@@ -8,6 +8,7 @@ export default function HomeLoading() {
       <div className="home">
         <div className="card search-form">
           <Bar w="100%" h={40} r={10} />
+          <Bar w="60%" h={13} />
         </div>
         <div className="card hero">
           <div className="hero-top">

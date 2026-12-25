@@ -15,7 +15,8 @@ import { readDb } from '@/lib/server-db';
 export const metadata: Metadata = { title: 'AI問答', robots: { index: false, follow: true } };
 
 // ?q= fills in the question box (a stock's page links here with one). It is never sent by
-// itself: a question costs one of the day's.
+// itself: a question costs one of the day's (one asked in a box on another page of this site is:
+// lib/ask/handoff.ts).
 function initialQuestion(q: string | string[] | undefined): string {
   if (typeof q !== 'string') return '';
   // By code point, so the cut never splits an emoji or a rare character in two (half of one

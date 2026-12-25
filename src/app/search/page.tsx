@@ -1,8 +1,11 @@
 import type { Metadata } from 'next';
 import Form from 'next/form';
 import Link from 'next/link';
+import { AskInstead } from '@/components/AskBox';
 import { EpisodeLine } from '@/components/EpisodeRow';
 import { Pager } from '@/components/Pager';
+import { ANON_DAILY_LIMIT, USER_DAILY_LIMIT } from '@/lib/ask/quota';
+import { currentUser } from '@/lib/auth';
 import { countEpisodes } from '@/lib/episodes';
 import { MIN_TERM_CHARS, parseQuery, relatedPages, SEARCH_MAX_CHARS, SEARCH_MAX_TERMS, type SearchSort, siteSearch, type SnippetPart } from '@/lib/search';
 import { readDb } from '@/lib/server-db';
@@ -26,6 +29,11 @@ function Parts({ parts }: { parts: SnippetPart[] }) {
 export default async function SearchPage({ searchParams }: Props) {
   const sp = await searchParams;
   const query = parseQuery(sp.q);
+  // As typed: the home page's box takes a whole question, longer than a search reads
+  const asked = typeof sp.q === 'string' ? sp.q.trim() : '';
+  const cut = [...asked.replace(/\s+/g, ' ')].length > SEARCH_MAX_CHARS;
+  // The root layout reads the session for the header already
+  const signedIn = (await currentUser()) !== null;
   const sort: SearchSort = sp.sort === 'new' ? 'new' : 'relevance';
   // The stock and topic pages a single word names; their index is read alongside
   const [db, count, pages] = await Promise.all([readDb(), countEpisodes(), query.terms.length === 1 ? stockData() : null]);
@@ -67,8 +75,9 @@ export default async function SearchPage({ searchParams }: Props) {
         {sort === 'new' && <input type="hidden" name="sort" value="new" />}
       </Form>
 
-      {(query.short.length > 0 || query.extra.length > 0) && (
+      {(cut || query.short.length > 0 || query.extra.length > 0) && (
         <p className="notice" role="status">
+          {cut && `只搜尋前 ${SEARCH_MAX_CHARS} 個字。`}
           {query.short.length > 0 && `每個詞至少要 ${MIN_TERM_CHARS} 個字，沒有搜尋${quoted(query.short)}。`}
           {query.extra.length > 0 && `最多搜尋 ${SEARCH_MAX_TERMS} 個詞，沒有搜尋${quoted(query.extra)}。`}
         </p>
@@ -94,10 +103,9 @@ export default async function SearchPage({ searchParams }: Props) {
         <div className="card search-tips">
           <p style={{ margin: 0 }}>
             找不到{query.terms.length > 1 ? '同時提到' : '提到'}
-            {quoted(query.terms)}的集數。可以換個說法、少用幾個詞，或用
-            <Link href={`/ask?q=${encodeURIComponent(query.q)}`}>AI 問答</Link>
-            描述你記得的內容。
+            {quoted(query.terms)}的集數。可以換個說法、少用幾個詞，或直接問 AI。
           </p>
+          <AskInstead question={asked} quota={{ limit: signedIn ? USER_DAILY_LIMIT : ANON_DAILY_LIMIT, signedIn }} />
         </div>
       )}
 

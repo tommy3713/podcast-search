@@ -1,18 +1,19 @@
 import type { Metadata } from 'next';
-import Form from 'next/form';
 import Link from 'next/link';
 import { Fragment } from 'react';
 import { redirect } from 'next/navigation';
+import { HomeSearch } from '@/components/AskBox';
 import { Badge, EpName } from '@/components/Badge';
 import { EpisodeRow } from '@/components/EpisodeRow';
 import { OnThisDay } from '@/components/OnThisDay';
 import { Pager } from '@/components/Pager';
+import { ANON_DAILY_LIMIT, USER_DAILY_LIMIT } from '@/lib/ask/quota';
+import { currentUser } from '@/lib/auth';
 import { countEpisodes, getEpisode, latestEpisodeNo, listEpisodes, oldestEpisodeNo } from '@/lib/episodes';
 import { FEED_PATH } from '@/lib/feed';
 import { formatDate, minutes, monthLabel, taipeiDate } from '@/lib/format';
 import { onThisDay } from '@/lib/on-this-day';
 import { clampPage, PER_PAGE, pageCount, pageOffset } from '@/lib/paging';
-import { SEARCH_MAX_CHARS } from '@/lib/search-limits';
 import { SITE_NAME, shareMetadata } from '@/lib/seo';
 import { readDb } from '@/lib/server-db';
 import { formatTimestamp } from '@/lib/summary';
@@ -67,17 +68,13 @@ export default async function Home({ searchParams }: Props) {
   const today = taipeiDate();
   const pastYears = page === 1 ? onThisDay(await readDb(), today) : [];
 
+  // The root layout reads the session for the header already
+  const signedIn = (await currentUser()) !== null;
+
   let month = '';
   return (
     <div className="home">
-      <Form action="/search" className="card search-form" role="search">
-        <div className="field">
-          <input name="q" type="search" maxLength={SEARCH_MAX_CHARS} placeholder="搜尋所有集數的逐字稿和重點" aria-label="搜尋所有集數" autoComplete="off" enterKeyHint="search" />
-          <button className="btn" type="submit">
-            搜尋
-          </button>
-        </div>
-      </Form>
+      <HomeSearch quota={{ limit: signedIn ? USER_DAILY_LIMIT : ANON_DAILY_LIMIT, signedIn }} />
       {hero && (
         <article className="card hero">
           <div className="hero-top">
