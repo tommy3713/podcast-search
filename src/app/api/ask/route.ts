@@ -4,6 +4,7 @@ import { answer, type AskEvent, ASK_MODEL, ASK_TIMEOUT_MS, BROAD_TIMEOUT_MS, MAX
 import { anonCookie, anonToken, cookieValue, anonVisitor, clientAddress, newAnonToken } from '@/lib/ask/anon';
 import { ANON_DAILY_LIMIT, type AskOutcome, type Broaden, logAsk, logQuotaRejection, refundQuota, refundRetry, remaining, type RetryResult, taipeiDate, takeQuota, takeRetry, USER_DAILY_LIMIT } from '@/lib/ask/quota';
 import { askCost } from '@/lib/cost';
+import { type Entry, ENTRY_HEADER, isEntry } from '@/lib/ask/entry';
 import { AnswerRecorder } from '@/lib/ask/record';
 import { currentUser } from '@/lib/auth';
 import { readDb, writeDb } from '@/lib/server-db';
@@ -61,6 +62,7 @@ export async function POST(req: Request) {
   let question: string;
   let broaden: (Broaden & { of: number }) | null = null;
   let left: number;
+  let entry: Entry | undefined;
   if ('retryOf' in parsed.data) {
     // Half again as many searches, not counted against a quota: for accounts only
     if (anonymous) return json(403, { error: '登入就能擴大搜尋。' });
@@ -75,9 +77,12 @@ export async function POST(req: Request) {
     left = remaining(wdb, user.id);
   } else {
     question = parsed.data.question;
+    // Only for the log: missing or unknown is 'ask', never a refused question
+    const from = req.headers.get(ENTRY_HEADER);
+    entry = isEntry(from) ? from : 'ask';
     const quota = takeQuota(wdb, user.id, undefined, anonymous?.address);
     if (!quota.ok) {
-      logQuotaRejection(wdb, user.id, question);
+      logQuotaRejection(wdb, user.id, question, undefined, entry);
       // reason: the page counts its own questions down only when they are what ran out
       return Response.json({ error: QUOTA_REFUSED[quota.reason](!!anonymous), reason: quota.reason }, { status: 429, headers: setCookie });
     }
@@ -154,6 +159,7 @@ export async function POST(req: Request) {
           outputTokens: trace.outputTokens,
           costUsd: askCost(ASK_MODEL, trace),
           ...(broaden ? { retryOf: broaden.of } : {}),
+          ...(entry ? { entry } : {}),
         });
         if (id !== null) emit({ type: 'logged', id });
         closed = true;

@@ -3,6 +3,8 @@ import { MAX_QUESTION_CHARS } from '@/lib/ask/agent.ts';
 import { aboutEpisode, leaveQuestion, QUESTION_MAX_CHARS, takeQuestion } from '@/lib/ask/handoff.ts';
 import { episodeQuestions } from '@/lib/ask/suggest.ts';
 
+const S = { entry: 'home', send: true } as const;
+
 function store() {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
@@ -15,29 +17,46 @@ describe('a question asked from another page', () => {
 
   it('is sent once', () => {
     const s = store();
-    leaveQuestion(' 哪一集講過釣魚？ ', s);
-    expect(takeQuestion('哪一集講過釣魚？', s)).toBe(true);
-    expect(takeQuestion('哪一集講過釣魚？', s)).toBe(false);
+    leaveQuestion(' 哪一集講過釣魚？ ', S, s);
+    expect(takeQuestion('哪一集講過釣魚？', s)).toEqual(S);
+    expect(takeQuestion('哪一集講過釣魚？', s)).toBeNull();
   });
 
   it('is not sent for a link nobody pressed 問 AI for', () => {
     const s = store();
-    expect(takeQuestion('買什麼？', s)).toBe(false);
-    leaveQuestion('哪一集講過釣魚？', s);
-    expect(takeQuestion('買什麼？', s)).toBe(false);
-    leaveQuestion('', s);
-    expect(takeQuestion('', s)).toBe(false);
+    expect(takeQuestion('買什麼？', s)).toBeNull();
+    leaveQuestion('哪一集講過釣魚？', S, s);
+    expect(takeQuestion('買什麼？', s)).toBeNull();
+    leaveQuestion('', S, s);
+    expect(takeQuestion('', s)).toBeNull();
   });
 
   it('is only filled in when it was left long ago, or storage is blocked or holds junk', () => {
     const s = store();
-    leaveQuestion('網球', s, 0);
-    expect(takeQuestion('網球', s, 11 * 60_000)).toBe(false);
+    leaveQuestion('網球', S, s, 0);
+    expect(takeQuestion('網球', s, 11 * 60_000)).toBeNull();
     s.setItem('gooaye.ask.send', '{');
-    expect(takeQuestion('網球', s)).toBe(false);
+    expect(takeQuestion('網球', s)).toBeNull();
     const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); }, removeItem: () => {} };
-    expect(() => leaveQuestion('網球', blocked)).not.toThrow();
-    expect(takeQuestion('網球', blocked)).toBe(false);
+    expect(() => leaveQuestion('網球', S, blocked)).not.toThrow();
+    expect(takeQuestion('網球', blocked)).toBeNull();
+  });
+});
+
+describe('where it was asked from', () => {
+  it('comes with a question that is only filled in, too', () => {
+    const s = store();
+    leaveQuestion('主委怎麼談網球？', { entry: 'topic', send: false }, s);
+    expect(takeQuestion('主委怎麼談網球？', s)).toEqual({ entry: 'topic', send: false });
+  });
+
+  it('is this page when what was left says something else', () => {
+    const s = store();
+    s.setItem('gooaye.ask.send', JSON.stringify({ q: '網球', at: Date.now(), entry: 'elsewhere', send: true }));
+    expect(takeQuestion('網球', s)).toEqual({ entry: 'ask', send: true });
+    // Left by a tab opened before the release that added both: always meant to be sent
+    s.setItem('gooaye.ask.send', JSON.stringify({ q: '網球', at: Date.now() }));
+    expect(takeQuestion('網球', s)).toEqual({ entry: 'ask', send: true });
   });
 });
 

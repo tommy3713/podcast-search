@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { AskAnswer, AskSources } from '@/components/admin/AskAnswer';
 import { AskFacts, OutcomePill, RatingPill } from '@/components/admin/AskParts';
+import { ENTRY_LABEL } from '@/lib/ask/entry';
 import { RATING_ICON, RATING_LABEL, reasonText } from '@/lib/ask/rating';
 import { taipeiTime } from '@/components/admin/EditStatus';
 import { getAsk, goldenDraft, NOTE_LABEL, type SearchStep } from '@/lib/ask/log';
@@ -46,6 +47,7 @@ export default async function AdminAsk({ params }: Props) {
           {a.user}
         </Link>
         <OutcomePill outcome={a.outcome} />
+        {a.entry && <span className="pill flat">{ENTRY_LABEL[a.entry]}</span>}
         <RatingPill rating={a.rating} reasons={a.reasons} note={!!a.ratingNote} />
         <AskFacts cited={a.cited} ms={a.ms} costUsd={a.costUsd} />
         {a.hits !== null && <span className="muted">搜到 {a.hits} 筆</span>}

@@ -310,6 +310,17 @@ const MIGRATIONS: string[] = [
   ALTER TABLE episodes ADD COLUMN repair_due INTEGER NOT NULL DEFAULT 0;
   UPDATE episodes SET repair_due = 1 WHERE segments_json IS NOT NULL;
   `,
+  // Which page a question was asked from (src/lib/ask/entry.ts): on its row, purged with it, and
+  // counted per day, kept like ask_daily. NULL on rows from before this and on 擴大搜尋 answers.
+  `
+  ALTER TABLE ask_log ADD COLUMN entry TEXT;
+  CREATE TABLE ask_entry_daily (
+    date  TEXT    NOT NULL,                      -- YYYY-MM-DD, Asia/Taipei
+    entry TEXT    NOT NULL,
+    asks  INTEGER NOT NULL,
+    PRIMARY KEY (date, entry)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function defaultDbPath(): string {

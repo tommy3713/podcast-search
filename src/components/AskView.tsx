@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Fragment, memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AskEvent, Source } from '@/lib/ask/agent';
 import { citedOrder, episodeLabel, groupBlocks, labelBlocks, type LabeledBlock, OTHER_SOURCES_SHOWN, otherSources, parseAnswer, splitEvents } from '@/lib/ask/render';
+import { type Entry, ENTRY_HEADER } from '@/lib/ask/entry';
 import { takeQuestion } from '@/lib/ask/handoff';
 import { previewParts, type SourceFocus, sourceFocus, sourceHref, termFocus } from '@/lib/ask/focus';
 import { formatDate } from '@/lib/format';
@@ -81,6 +82,8 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
   const [busy, setBusy] = useState(false);
   const [q, setQ] = useState(initialQuestion);
   const loaded = useRef(false);
+  // Where the question in the box came from, for the log; the next one is this page's own
+  const entry = useRef<Entry>('ask');
 
   useEffect(() => {
     setMsgs(load());
@@ -94,7 +97,10 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
   // it once, after the kept answers are in.
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (takeQuestion(initialQuestion)) askRef.current(initialQuestion);
+      const left = takeQuestion(initialQuestion);
+      if (!left) return;
+      entry.current = left.entry;
+      if (left.send) askRef.current(initialQuestion);
     }, 0);
     return () => clearTimeout(timer);
   }, [initialQuestion]);
@@ -107,7 +113,9 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
     setQ('');
     // A question that came in ?q= is asked now: left in the URL, a reload would fill it in again
     if (window.location.search) window.history.replaceState(null, '', window.location.pathname);
-    await run({ q: text }, { question: text });
+    const from = entry.current;
+    entry.current = 'ask';
+    await run({ q: text }, { question: text }, from);
   }
 
   const askRef = useRef(ask);
@@ -133,7 +141,7 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
   // Sends one request and streams its answer into a new message. Returns null when it
   // answered, else the status it was refused with (0 for a dropped connection, -1 for an
   // error the stream reported: the server gives a broadening back when nothing was answered).
-  async function run(msg: Pick<Msg, 'q' | 'broadOf'>, body: { question: string } | { retryOf: number }): Promise<number | null> {
+  async function run(msg: Pick<Msg, 'q' | 'broadOf'>, body: { question: string } | { retryOf: number }, from?: Entry): Promise<number | null> {
     const id = `${Date.now()}`;
     setMsgs((all) => [...all, { id, ...msg, status: null, sources: {}, text: '', done: false, error: null, ...(signedIn ? {} : { anon: true, day: taipeiToday() }) }]);
     setBusy(true);
@@ -141,7 +149,7 @@ export function AskView({ episodeCount, initialQuota, dailyLimit, logDays, examp
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(from ? { [ENTRY_HEADER]: from } : {}) },
         body: JSON.stringify(body),
       });
       if (!res.ok || !res.body) {

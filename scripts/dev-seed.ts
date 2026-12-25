@@ -93,6 +93,7 @@ const ratings: [string, 'good' | 'bad', string[], string | null][] = [
   ['主委喜歡什麼顏色？', 'bad', [], null],
   ['哪一集講到交言肥腸？', 'bad', ['wrong_episode', 'incomplete'], '我記得是在講夜市的那集，不是這集'],
 ];
+const from = db.prepare('UPDATE ask_log SET entry = ? WHERE question = ?');
 const rate = db.prepare(`UPDATE ask_log SET rating = ?, rating_reasons = ?, rating_note = ?, rated_at = created_at WHERE question = ?`);
 db.transaction(() => {
   for (const [ago, user, outcome, question, answer, ms, calls] of asks.toReversed()) { // oldest first, as the site logs them
@@ -103,6 +104,13 @@ db.transaction(() => {
       JSON.stringify(calls), sources.length ? JSON.stringify(sources) : null);
   }
   for (const [question, rating, reasons, note] of ratings) rate.run(rating, reasons.length ? JSON.stringify(reasons) : null, note, question);
+  // The pages they were asked from, and a day's counts; the timed-out one is from before entries
+  const entries = ['ask', 'episode', 'home', 'search', null, 'ask', 'ask'];
+  asks.forEach(([, , , question], i) => from.run(entries[i], question));
+  const insertEntry = db.prepare('INSERT INTO ask_entry_daily (date, entry, asks) VALUES (?, ?, ?)');
+  for (const [entry, n] of [['ask', 5], ['home', 4], ['episode_suggested', 3], ['episode', 1]] as const) {
+    insertEntry.run(new Date(Date.now() - 86_400_000).toISOString().slice(0, 10), entry, n);
+  }
   for (let d = 40; d >= 1; d--) {
     const date = new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10);
     const n = 8 + ((d * 7) % 13);

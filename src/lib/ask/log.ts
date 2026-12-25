@@ -2,9 +2,10 @@
 // page (/admin/asks) both come through here, so they count and describe questions alike.
 // Rows are purged after ASK_LOG_DAYS; nothing here keeps anything longer.
 import { createHash } from 'node:crypto';
-import { type DB, hasColumn, toDbTime } from '../db.ts';
+import { type DB, hasColumn, hasTable, toDbTime } from '../db.ts';
 import { likePattern } from '../fts.ts';
 import { ANON_PREFIX, ANON_SQL, isAnon } from './anon.ts';
+import { ENTRIES, type Entry, isEntry } from './entry.ts';
 import { ANON_SITE_DAILY_LIMIT, taipeiDate, taipeiDayStart, USAGE_KEPT_DAYS } from './quota.ts';
 import { isRating, parseReasons, type Rating, type RatingReason } from './rating.ts';
 import type { LoggedSource } from './record.ts';
@@ -53,8 +54,35 @@ export type AskStats = {
   rateable?: number; // finished answers (a broad one too): what good and bad are out of (askStats only)
   anon?: number; // of `asks`, asked without a login (askStats only)
   anonFull?: number; // Taipei days in the span whose questions without a login hit ANON_SITE_DAILY_LIMIT (askStats only)
+  entries?: EntryCount[]; // `asks` by the page they came from, every entry in ENTRIES' order (askStats only; absent where the column isn't)
   anonFullCut?: boolean; // the span reaches past the 7 days ask_usage keeps, so anonFull counts only those
 };
+
+export type EntryCount = { entry: Entry; asks: number };
+
+const everyEntry = (rows: { entry: string; asks: number }[]): EntryCount[] => {
+  const by = new Map(rows.map((r) => [r.entry, r.asks]));
+  return ENTRIES.map((entry) => ({ entry, asks: by.get(entry) ?? 0 }));
+};
+
+// Questions per entry since then. Rows from before entries were logged are in none.
+function entryStats(db: DB, since: Date): EntryCount[] {
+  return everyEntry(
+    db
+      .prepare(`SELECT entry, COUNT(*) AS asks FROM ask_log WHERE created_at >= ? AND ${RECORDED} AND entry IS NOT NULL AND retry_of IS NULL GROUP BY entry`)
+      .all(toDbTime(since)) as { entry: string; asks: number }[],
+  );
+}
+
+// Per entry over the `days` finished Taipei days before `today`, from ask_entry_daily (kept after
+// the rows are purged); null on a snapshot without it
+export function entryDays(db: DB, days: number, today = taipeiDate()): EntryCount[] | null {
+  if (!hasTable(db, 'ask_entry_daily')) return null;
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+  return everyEntry(
+    db.prepare('SELECT entry, SUM(asks) AS asks FROM ask_entry_daily WHERE date >= ? AND date < ? GROUP BY entry').all(from, today) as { entry: string; asks: number }[],
+  );
+}
 
 export function askStats(db: DB, since: Date): AskStats {
   const s = db.prepare(`SELECT ${totals(db)} FROM ask_log WHERE created_at >= ? AND ${RECORDED}`).get(toDbTime(since)) as AskStats;
@@ -76,7 +104,8 @@ export function askStats(db: DB, since: Date): AskStats {
        )`,
     )
     .get(from, ANON_SITE_DAILY_LIMIT) as { anonFull: number };
-  const extra = { rateable, anon, anonFull, anonFullCut: from !== taipeiDate(since) };
+  const entries = hasColumn(db, 'ask_log', 'entry') ? { entries: entryStats(db, since) } : {};
+  const extra = { rateable, anon, anonFull, anonFullCut: from !== taipeiDate(since), ...entries };
   if (!hasColumn(db, 'ask_log', 'retry_of')) return { ...s, ...extra };
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM ask_log WHERE created_at >= ? AND ${RECORDED} AND retry_of IS NOT NULL`).get(toDbTime(since)) as { n: number };
   return { ...s, broad: n, ...extra };
@@ -197,6 +226,7 @@ export type AskFilter = {
   of?: number; // the account that asked this question (by question, so the id never shows)
   flag?: FlagFilter;
   rating?: Rating | 'none'; // none: a finished answer nobody rated
+  entry?: Entry; // the page it was asked from
   who?: 'anon' | 'account'; // asked without a login, or signed in
 };
 
@@ -215,6 +245,7 @@ export type AskListRow = {
   rating: Rating | null; // the listener's 😀 / 🙁
   reasons: RatingReason[]; // with 🙁, why (may be none)
   hasNote: boolean; // with 🙁, a note
+  entry: Entry | null; // null: logged before entries were, or a 擴大搜尋 answer
 };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -242,6 +273,8 @@ export function parseAskFilter(p: Record<string, string | string[] | undefined>)
   if (flag === 'cut' || flag === 'unmatched' || flag === 'sound' || flag === 'slow' || flag === 'broad') f.flag = flag;
   const rating = one('rating');
   if (isRating(rating) || rating === 'none') f.rating = rating;
+  const entry = one('entry');
+  if (isEntry(entry)) f.entry = entry;
   const who = one('who');
   if (who === 'anon' || who === 'account') f.who = who;
   return f;
@@ -289,6 +322,11 @@ function whereOf(db: DB, f: AskFilter): { where: string; params: unknown[] } {
     conds.push(rated ? 'rating = ?' : '0');
     if (rated) params.push(f.rating);
   }
+  if (f.entry) {
+    const kept = hasColumn(db, 'ask_log', 'entry');
+    conds.push(kept ? 'entry = ?' : '0');
+    if (kept) params.push(f.entry);
+  }
   if (f.who === 'anon') conds.push(ANON_SQL());
   else if (f.who === 'account') conds.push(`NOT ${ANON_SQL()}`);
   return { where: conds.length ? conds.join(' AND ') : '1', params };
@@ -309,6 +347,7 @@ type ListSqlRow = {
   rating: string | null;
   rating_reasons: string | null;
   rating_note: string | null;
+  entry: string | null;
 };
 
 // 擴大搜尋 links both ways; a snapshot from before it has neither
@@ -316,6 +355,9 @@ const broadColumns = (db: DB) =>
   hasColumn(db, 'ask_log', 'retry_of')
     ? 'retry_of, (SELECT b.id FROM ask_log b WHERE b.retry_of = ask_log.id ORDER BY b.id DESC LIMIT 1) AS broadened_by'
     : 'NULL AS retry_of, NULL AS broadened_by';
+
+const entryColumn = (db: DB) => (hasColumn(db, 'ask_log', 'entry') ? 'entry' : 'NULL AS entry');
+const entryOf = (r: Pick<ListSqlRow, 'entry'>) => (isEntry(r.entry) ? r.entry : null);
 
 // The listener's rating; a snapshot from before it has none (Telegram's /questions reads it too)
 export const ratingColumns = (db: DB) =>
@@ -334,7 +376,7 @@ export function listAsks(db: DB, f: AskFilter, before: number | null = null, lim
   const { where, params } = whereOf(db, f);
   const page = db
     .prepare(
-      `SELECT id, created_at, user_id, outcome, question, cited, ms, cost_usd, tool_calls_json, ${broadColumns(db)}, ${ratingColumns(db)}
+      `SELECT id, created_at, user_id, outcome, question, cited, ms, cost_usd, tool_calls_json, ${broadColumns(db)}, ${ratingColumns(db)}, ${entryColumn(db)}
        FROM ask_log WHERE ${where} AND (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?`,
     )
     .all(...params, before, before, limit + 1) as ListSqlRow[];
@@ -355,6 +397,7 @@ export function listAsks(db: DB, f: AskFilter, before: number | null = null, lim
       broadenedBy: r.broadened_by,
       ...ratingOf(r),
       hasNote: !!r.rating_note,
+      entry: entryOf(r),
     }),
   );
   return { rows, next: more ? rows.at(-1)!.id : null, total };
@@ -388,6 +431,7 @@ export type AskDetail = {
   reasons: RatingReason[];
   ratingNote: string | null;
   ratedAt: string | null;
+  entry: Entry | null;
 };
 
 // What sources_json held: the sources, nothing (a row from before it, or never answered),
@@ -414,7 +458,7 @@ export function getAsk(db: DB, id: number): AskDetail | null {
   const r = db
     .prepare(
       `SELECT id, created_at, user_id, outcome, question, answer, cited, hits, ms, input_tokens, output_tokens, cost_usd, tool_calls_json,
-              ${hasColumn(db, 'ask_log', 'sources_json') ? 'sources_json' : 'NULL AS sources_json'}, ${broadColumns(db)}, ${ratingColumns(db)}
+              ${hasColumn(db, 'ask_log', 'sources_json') ? 'sources_json' : 'NULL AS sources_json'}, ${broadColumns(db)}, ${ratingColumns(db)}, ${entryColumn(db)}
        FROM ask_log WHERE id = ?`,
     )
     .get(id) as
@@ -452,6 +496,7 @@ export function getAsk(db: DB, id: number): AskDetail | null {
     ...ratingOf(r),
     ratingNote: r.rating_note,
     ratedAt: r.rated_at,
+    entry: entryOf(r),
   };
 }
 

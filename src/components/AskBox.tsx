@@ -4,6 +4,7 @@ import Form from 'next/form';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type KeyboardEvent, type ReactNode, useState } from 'react';
+import type { Entry } from '@/lib/ask/entry';
 import { aboutEpisode, askHref, leaveQuestion, QUESTION_MAX_CHARS } from '@/lib/ask/handoff';
 
 // IME composition (注音、倉頡) uses Enter to pick characters; Safari sends that Enter after the
@@ -36,7 +37,7 @@ export function HomeSearch({ quota }: { quota: Quota }) {
       onSubmit={(e) => {
         const by = (e.nativeEvent as SubmitEvent).submitter;
         const q = new FormData(e.currentTarget).get('q');
-        if (by?.getAttribute('formaction') === '/ask' && typeof q === 'string' && q.trim()) leaveQuestion(q);
+        if (by?.getAttribute('formaction') === '/ask' && typeof q === 'string' && q.trim()) leaveQuestion(q, { entry: 'home', send: true });
       }}
     >
       <div className="field two">
@@ -67,8 +68,8 @@ export function HomeSearch({ quota }: { quota: Quota }) {
 export function EpisodeAsk({ episode, questions, quota }: { episode: number; questions: string[]; quota: Quota }) {
   const router = useRouter();
   const [text, setText] = useState('');
-  const send = (question: string) => {
-    leaveQuestion(question);
+  const send = (question: string, entry: Entry) => {
+    leaveQuestion(question, { entry, send: true });
     router.push(askHref(question));
   };
   return (
@@ -78,7 +79,7 @@ export function EpisodeAsk({ episode, questions, quota }: { episode: number; que
         action="/ask"
         onSubmit={(e) => {
           e.preventDefault();
-          if (text.trim()) send(aboutEpisode(episode, text));
+          if (text.trim()) send(aboutEpisode(episode, text), 'episode');
         }}
       >
         <input
@@ -100,7 +101,7 @@ export function EpisodeAsk({ episode, questions, quota }: { episode: number; que
       {questions.length > 0 && (
         <div className="chips" role="group" aria-label="可以這樣問">
           {questions.map((q) => (
-            <button key={q} type="button" className="chip" onClick={() => send(q)}>
+            <button key={q} type="button" className="chip" onClick={() => send(q, 'episode_suggested')}>
               {q}
             </button>
           ))}
@@ -116,11 +117,21 @@ export function AskInstead({ question, quota }: { question: string; quota: Quota
   return (
     <>
       <div>
-        <Link className="btn primary" href={askHref(question)} prefetch={false} rel="nofollow" onClick={() => leaveQuestion(question)}>
+        <Link className="btn primary" href={askHref(question)} prefetch={false} rel="nofollow" onClick={() => leaveQuestion(question, { entry: 'search', send: true })}>
           用 AI 問這一題
         </Link>
       </div>
       <AskNote>{quotaText(quota)}</AskNote>
     </>
+  );
+}
+
+// 問 AI on a stock's or a topic's page: fills the question in on /ask, to be sent there.
+// nofollow: /ask is noindex, and a crawler would ask for one per page.
+export function AskLink({ question, entry }: { question: string; entry: Entry }) {
+  return (
+    <Link className="btn" href={askHref(question)} prefetch={false} rel="nofollow" onClick={() => leaveQuestion(question, { entry, send: false })}>
+      問 AI：{question}
+    </Link>
   );
 }

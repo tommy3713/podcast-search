@@ -183,6 +183,21 @@ describe('/api/ask signed out', () => {
     expect(res.headers.get('set-cookie')).toBeNull();
   });
 
+  it('logs the page a question was asked from, and never refuses one over it', async () => {
+    const from = async (user: string, headers: Record<string, string>) => {
+      mocks.session.mockResolvedValue({ user: { id: user } });
+      usage(user, today(), USER_DAILY_LIMIT); // turned away before any model, but logged
+      const res = await ask(
+        new Request('http://localhost/api/ask', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: '{"question":"q"}' }),
+      );
+      expect(res.status).toBe(429);
+      return (db.prepare('SELECT entry FROM ask_log WHERE user_id = ?').get(user) as { entry: string }).entry;
+    };
+    expect(await from('u1', { 'x-ask-entry': 'home' })).toBe('home');
+    expect(await from('u2', { 'x-ask-entry': 'elsewhere' })).toBe('ask');
+    expect(await from('u3', {})).toBe('ask');
+  });
+
   it('gives a browser without the cookie a token', async () => {
     usage(anonVisitor(TOKEN_A, '203.0.113.7', today())!.address, today(), ADDRESS_DAILY_LIMIT);
     const res = await post({ question: 'q' });
