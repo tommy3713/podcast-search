@@ -1,6 +1,7 @@
 import { type DB, hasColumn, hasTable, toDbTime } from '../db.ts';
 import type { ToolCallLog } from './agent.ts';
 import { ADDRESS_SQL, ANON_SQL, isAnon } from './anon.ts';
+import type { Entry } from './entry.ts';
 import { type Rating, RATING_REASONS, type RatingReason } from './rating.ts';
 import type { LoggedSource } from './record.ts';
 
@@ -207,6 +208,7 @@ export type AskLogEntry = {
   costUsd?: number;
   sources?: LoggedSource[]; // the ones the answer cites
   retryOf?: number; // 擴大搜尋: the question this answer broadened
+  entry?: Entry; // the page it was asked from (not with retryOf)
 };
 
 // Never throws: a logging failure must not fail the answer (and the web may write here
@@ -230,6 +232,7 @@ export function logAsk(db: DB, e: AskLogEntry): number | null {
     };
     if (hasColumn(db, 'ask_log', 'sources_json')) values.sources_json = e.sources?.length ? JSON.stringify(e.sources) : null;
     if (e.retryOf !== undefined && hasColumn(db, 'ask_log', 'retry_of')) values.retry_of = e.retryOf;
+    if (e.entry && hasColumn(db, 'ask_log', 'entry')) values.entry = e.entry;
     const columns = Object.keys(values);
     const r = db.prepare(`INSERT INTO ask_log (${columns.join(', ')}) VALUES (${columns.map((c) => `@${c}`).join(', ')})`).run(values);
     return Number(r.lastInsertRowid);
@@ -241,13 +244,13 @@ export function logAsk(db: DB, e: AskLogEntry): number | null {
 
 // A user over the limit may keep retrying; only the first rejection of their day is kept,
 // so the log stays bounded and `quota` counts people turned away, not retries
-export function logQuotaRejection(db: DB, userId: string, question: string, now = new Date()): void {
+export function logQuotaRejection(db: DB, userId: string, question: string, now = new Date(), entry?: Entry): void {
   // Visitors' ids cost nothing to make, so their rejections would be rows without end
   if (isAnon(userId)) return;
   const dayStart = toDbTime(taipeiDayStart(taipeiDate(now)));
   try {
     const seen = db.prepare(`SELECT 1 FROM ask_log WHERE created_at >= ? AND user_id = ? AND outcome = 'quota'`).get(dayStart, userId);
-    if (!seen) logAsk(db, { userId, question, outcome: 'quota' });
+    if (!seen) logAsk(db, { userId, question, outcome: 'quota', ...(entry ? { entry } : {}) });
   } catch (err) {
     console.error('[ask_log]', err instanceof Error ? err.message : err);
   }

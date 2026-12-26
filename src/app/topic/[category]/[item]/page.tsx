@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AskLink } from '@/components/AskBox';
 import { ExcerptText, ExcerptToggle } from '@/components/Excerpt';
 import { MonthChart } from '@/components/MonthChart';
 import { QuoteWall, Said } from '@/components/QuoteWall';
@@ -125,10 +126,7 @@ export default async function TopicItemPage({ params }: Props) {
               </div>
             </div>
           )}
-          {/* nofollow: /ask is noindex, and a crawler would ask for one per item */}
-          <Link className="btn" href={`/ask?q=${encodeURIComponent(question)}`} prefetch={false} rel="nofollow">
-            問 AI：{question}
-          </Link>
+          <AskLink question={question} entry="topic" />
         </section>
         <QuoteWall episodes={item.episodes} points={points} />
         <p className="fine" style={{ margin: 0 }}>

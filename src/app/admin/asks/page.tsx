@@ -6,6 +6,8 @@ import {
   askDays,
   askStats,
   type AskStats,
+  type EntryCount,
+  entryDays,
   listAsks,
   NOTE_LABEL,
   OUTCOME_LABEL,
@@ -13,6 +15,7 @@ import {
   parseAskFilter,
   SLOW_MS,
 } from '@/lib/ask/log';
+import { ENTRIES, ENTRY_LABEL } from '@/lib/ask/entry';
 import { ASK_LOG_DAYS, taipeiDate } from '@/lib/ask/quota';
 import { readDb } from '@/lib/server-db';
 import { requireAdmin } from '../require-admin';
@@ -111,6 +114,30 @@ function Totals({ title, s, f }: { title: string; s: AskStats; f: AskFilter }) {
   );
 }
 
+// Which pages the questions come from: the last 7 days, linking to them, and the finished days
+// before today from the daily counts
+function Entries({ week, past, since }: { week: EntryCount[]; past: EntryCount[] | null; since: string }) {
+  return (
+    <section className="admin-ask-totals">
+      <h2>從哪裡問的</h2>
+      <dl className="stat-row">
+        {week.map((e, i) => (
+          <div key={e.entry}>
+            <dt>{ENTRY_LABEL[e.entry]}</dt>
+            <dd>
+              <Link href={href({ since, entry: e.entry })}>{e.asks}</Link>
+              {past && <span className="pre">・{past[i]!.asks}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="muted">大字是最近 7 天{past && `，小字是到昨天為止的 ${ENTRY_DAYS} 天（每晚結算）`}。開始記錄入口以前的問題和擴大搜尋的回答不算在內。</p>
+    </section>
+  );
+}
+
+const ENTRY_DAYS = 28;
+
 export default async function AdminAsks({ searchParams }: Props) {
   await requireAdmin();
   const sp = await searchParams;
@@ -134,6 +161,7 @@ export default async function AdminAsks({ searchParams }: Props) {
       </p>
 
       <Totals title="最近 7 天" s={week} f={{ since: taipeiDate(weekAgo) }} />
+      {week.entries && <Entries week={week.entries} past={entryDays(db, ENTRY_DAYS)} since={taipeiDate(weekAgo)} />}
       {days.some((d) => d.day) && (
         <section className="admin-ask-trend">
           <div>
@@ -198,6 +226,14 @@ export default async function AdminAsks({ searchParams }: Props) {
           <option value="account">登入的帳號</option>
           <option value="anon">未登入</option>
         </select>
+        <select name="entry" defaultValue={f.entry ?? ''} aria-label="從哪裡問的">
+          <option value="">全部入口</option>
+          {ENTRIES.map((e) => (
+            <option key={e} value={e}>
+              {ENTRY_LABEL[e]}
+            </option>
+          ))}
+        </select>
         <input name="q" defaultValue={f.q ?? ''} placeholder="問題或回答裡的字" aria-label="關鍵字" />
         <label>
           從 <input type="date" name="since" defaultValue={f.since ?? ''} />
@@ -237,6 +273,7 @@ export default async function AdminAsks({ searchParams }: Props) {
                   {r.user}
                 </Link>
                 <OutcomePill outcome={r.outcome} />
+                {r.entry && <span className="pill flat">{ENTRY_LABEL[r.entry]}</span>}
                 <RatingPill rating={r.rating} reasons={r.reasons} note={r.hasNote} />
                 {r.flags.map((x) => (
                   <span key={x} className="pill warn">

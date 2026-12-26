@@ -1,5 +1,6 @@
 import { type AskStats, NOTE_LABEL, ratingColumns, RECORDED, searchSteps, shortUser, totals } from '@/lib/ask/log.ts';
 import { ANON_SITE_DAILY_LIMIT, ASK_LOG_DAYS, taipeiDayStart, USAGE_KEPT_DAYS } from '@/lib/ask/quota.ts';
+import { ENTRY_LABEL } from '@/lib/ask/entry.ts';
 import { isRating, parseReasons, RATING_ICON, reasonText } from '@/lib/ask/rating.ts';
 import { type DB, hasColumn, hasTable, toDbTime } from '@/lib/db.ts';
 import type { TaipeiTime } from './schedule.ts';
@@ -74,6 +75,15 @@ export function rollupAskDaily(db: DB, today: string): void {
        moderated = excluded.moderated, quota = excluded.quota, failed = excluded.failed,
        cost_usd = excluded.cost_usd, avg_ms = excluded.avg_ms, good = excluded.good, bad = excluded.bad`,
   ).run(taipeiMidnight(addDays(today, -28)), taipeiMidnight(today));
+  // By the page they were asked from, counted like `asks` above
+  db.prepare(
+    `INSERT INTO ask_entry_daily (date, entry, asks)
+     SELECT ${TAIPEI_DAY} AS day, entry, COUNT(*)
+     FROM ask_log
+     WHERE created_at >= ? AND created_at < ? AND ${RECORDED} AND entry IS NOT NULL AND retry_of IS NULL
+     GROUP BY day, entry
+     ON CONFLICT (date, entry) DO UPDATE SET asks = excluded.asks`,
+  ).run(taipeiMidnight(addDays(today, -28)), taipeiMidnight(today));
 }
 
 function addDays(day: string, n: number): string {
@@ -90,6 +100,7 @@ export function digestDue(t: TaipeiTime, lastSent: string | null): string | null
 }
 
 export function formatStats(title: string, s: AskStats, questions: { day: string; question: string }[] = [], bad: Disliked[] = []): string {
+  const entries = (s.entries ?? []).filter((e) => e.asks).sort((a, b) => b.asks - a.asks);
   const lines = [
     `📊 ${title}`,
     `共 ${s.asks} 題・${s.users} 人`,
@@ -97,6 +108,7 @@ export function formatStats(title: string, s: AskStats, questions: { day: string
     ...(s.anon
       ? [`👤 未登入 ${s.anon} 題${s.anonFull ? `・額度用滿 ${s.anonFull} 天（${ANON_SITE_DAILY_LIMIT} 題／天${s.anonFullCut ? `；只算得到最近 ${USAGE_KEPT_DAYS} 天` : ''}）` : ''}`]
       : []),
+    ...(entries.length ? [`🚪 ${entries.map((e) => `${ENTRY_LABEL[e.entry]} ${e.asks}`).join('・')}`] : []),
     `✅ 有出處 ${s.answered}・❓ 沒出處 ${s.no_source}・🚫 不當內容 ${s.moderated}・⛔ 配額已滿 ${s.quota}・❌ 失敗 ${s.failed}`,
     // Not among the questions above; their cost is in the line below
     ...(s.broad ? [`🔁 擴大搜尋 ${s.broad}（聽眾覺得第一次的回答不是他要的）`] : []),

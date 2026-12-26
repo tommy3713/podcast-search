@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { AskLink } from '@/components/AskBox';
 import { EpName } from '@/components/Badge';
 import { EpisodeFilter } from '@/components/EpisodeFilter';
 import { ExcerptText, ExcerptToggle } from '@/components/Excerpt';
@@ -172,10 +173,7 @@ export default async function StockPage({ params }: Props) {
             </div>
           </div>
         )}
-        {/* nofollow: /ask is noindex, and a crawler would ask for one per stock */}
-        <Link className="btn" href={`/ask?q=${encodeURIComponent(question)}`} prefetch={false} rel="nofollow">
-          問 AI：{question}
-        </Link>
+        <AskLink question={question} entry="stock" />
       </section>
       <section className="card list" id="stock-eps">
         <div className="list-head">
