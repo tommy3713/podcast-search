@@ -321,6 +321,25 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (date, entry)
   ) WITHOUT ROWID;
   `,
+  // Answers listeners made public (src/lib/ask/share.ts, /a/<code>): a copy, kept after the
+  // question's row is purged, until cancelled or taken down
+  `
+  CREATE TABLE shares (
+    id           INTEGER PRIMARY KEY,
+    code         TEXT    NOT NULL UNIQUE,        -- random, the page's address
+    ask_id       INTEGER,                        -- its ask_log row; NULL once that is purged
+    user_id      TEXT,                           -- who shared it, for the daily limit; NULL with ask_id
+    question     TEXT    NOT NULL,
+    answer       TEXT    NOT NULL,               -- without the lines' episode labels
+    sources_json TEXT    NOT NULL,               -- LoggedSource[], the ones it cites
+    asked_at     TEXT    NOT NULL,
+    created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now')),
+    removed_at   TEXT,                           -- the three above are emptied with it
+    removed_by   TEXT                            -- sharer | admin
+  );
+  CREATE INDEX shares_ask ON shares (ask_id);
+  CREATE INDEX shares_user ON shares (user_id, created_at);
+  `,
 ];
 
 export function defaultDbPath(): string {

@@ -10,6 +10,7 @@ import { backupToR2, episodeCountDrop, removeBackupFiles, verifyBackup } from '.
 import { runBot } from './bot.ts';
 import { applyPendingEdits, watchEdits } from './edits.ts';
 import { purgeFeedbackContacts } from './feedback.ts';
+import { purgeShares } from './shares.ts';
 import { purgeReporters, watchReports } from './reports.ts';
 import { notify } from './notify.ts';
 import { diskWarning, ping, queueHealthy, startupMessage } from './monitor.ts';
@@ -113,6 +114,12 @@ async function nightly(db: DB): Promise<void> {
     const n = purgeFeedbackContacts(db);
     purged += n;
     console.log(`nightly: forgot the email and account of ${n} feedback`);
+    return null;
+  });
+  check('清理分享', () => {
+    const n = purgeShares(db);
+    purged += n;
+    console.log(`nightly: cleaned up ${n} shared answers`);
     return null;
   });
   // Separate from the purge, so a failed VACUUM isn't reported as a failed purge

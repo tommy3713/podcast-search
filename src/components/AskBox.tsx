@@ -112,6 +112,42 @@ export function EpisodeAsk({ episode, questions, quota }: { episode: number; que
   );
 }
 
+// 我也要問, on a shared answer's page: any question, sent on arrival like the boxes above
+export function SharedAsk({ quota }: { quota: Quota }) {
+  const router = useRouter();
+  const [text, setText] = useState('');
+  return (
+    <section className="card ep-ask" aria-label="我也要問">
+      <form
+        className="field"
+        action="/ask"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!text.trim()) return;
+          leaveQuestion(text, { entry: 'shared', send: true });
+          router.push(askHref(text));
+        }}
+      >
+        <input
+          name="q"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={ignoreImeEnter}
+          maxLength={QUESTION_MAX_CHARS}
+          placeholder="我也要問，例如「哪一集講過…」"
+          aria-label="我也要問"
+          autoComplete="off"
+          enterKeyHint="send"
+        />
+        <button className="btn primary" type="submit" disabled={!text.trim()}>
+          問 AI
+        </button>
+      </form>
+      <AskNote>{quotaText(quota)}</AskNote>
+    </section>
+  );
+}
+
 // 問 AI with what a search didn't find, sent on arrival like the boxes above
 export function AskInstead({ question, quota }: { question: string; quota: Quota }) {
   return (

@@ -1,15 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { Fragment, memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AskEvent, Source } from '@/lib/ask/agent';
-import { citedOrder, episodeLabel, groupBlocks, labelBlocks, type LabeledBlock, OTHER_SOURCES_SHOWN, otherSources, parseAnswer, splitEvents } from '@/lib/ask/render';
+import { citedOrder, labelBlocks, OTHER_SOURCES_SHOWN, otherSources, parseAnswer, splitEvents } from '@/lib/ask/render';
 import { type Entry, ENTRY_HEADER } from '@/lib/ask/entry';
 import { takeQuestion } from '@/lib/ask/handoff';
-import { previewParts, type SourceFocus, sourceFocus, sourceHref, termFocus } from '@/lib/ask/focus';
+import { sourceFocus, sourceHref, termFocus } from '@/lib/ask/focus';
 import { formatDate } from '@/lib/format';
 import { formatTimestamp } from '@/lib/summary';
 import type { ShowcaseItem } from '@/lib/ask/showcase';
+import { AnswerBlocks, Preview } from '@/components/AnswerParts';
+import { ShareAnswer, type ShareRef } from '@/components/ShareAnswer';
 import { LoginButton } from '@/components/UserMenu';
 import { MAX_RATING_NOTE_CHARS, type Rating, RATING_ICON, RATING_LABEL, RATING_REASONS, RATINGS, type RatingReason, REASON_LABEL } from '@/lib/ask/rating';
 
@@ -28,6 +30,7 @@ type Msg = {
   ratingDone?: boolean; // 😀, or 🙁 with its reasons sent (the form for them is closed)
   ratingReasons?: RatingReason[]; // with 🙁, what was last sent
   ratingNote?: string;
+  share?: ShareRef; // made public (/a/<code>), with the key that cancels it
   // Asked without a login: rated under the browser's id for that Taipei day (`day`), so not on
   // a later day, not once signed in (nor an account's answer once signed out), and never broadened
   anon?: boolean;
@@ -329,6 +332,9 @@ const Message = memo(function Message({
   // Where in each cited passage the answer's words are: the card shows them, the link opens there
   const focus = sourceFocus(blocks, m.sources);
 
+  // Its log row is still this account's, or this browser's of today, to rate or to share
+  const own = m.done && !m.error && !!m.logId && !example && !!m.anon === !signedIn && (!m.anon || m.day === taipeiToday());
+
   return (
     <article className="msg" id={`msg-${m.id}`}>
       {m.broadOf && <span className="pill info broad-tag">擴大搜尋</span>}
@@ -367,7 +373,9 @@ const Message = memo(function Message({
         </p>
       )}
       {/* Answers kept from before ratings have no id to rate */}
-      {m.done && !m.error && m.logId && !example && !!m.anon === !signedIn && (!m.anon || m.day === taipeiToday()) && <RateAnswer m={m} onPatch={onPatch} />}
+      {own && <RateAnswer m={m} onPatch={onPatch} />}
+      {/* A share is there to cancel on a later day too */}
+      {!example && ((own && cited.length > 0) || m.share) && <ShareAnswer logId={m.logId!} share={m.share} onShare={(share) => onPatch(m.id, { share })} />}
       {m.done && !m.error && (
         <NotWhatYouWanted
           others={otherSources(m.sources, citedNs)}
@@ -570,51 +578,6 @@ function NotWhatYouWanted({
         </ul>
       </div>
     </details>
-  );
-}
-
-function Preview({ s, f }: { s: Source; f: SourceFocus | undefined }) {
-  const p = previewParts(s.text, f);
-  return (
-    <span className="x">
-      {s.label && `${s.label}：`}
-      {p.before}
-      {p.words && <mark>{p.words}</mark>}
-      {p.after}
-    </span>
-  );
-}
-
-function AnswerBlocks({ blocks, sources, focus }: { blocks: LabeledBlock[]; sources: Record<number, Source>; focus: Map<number, SourceFocus> }) {
-  const groups = groupBlocks(blocks);
-  // Each line that cites something opens with its sources' episodes (labelBlocks)
-  const parts = (b: LabeledBlock) => [
-    b.eps.length > 0 && (
-      <span key="ep" className="eplabel">
-        {episodeLabel(b.eps)}
-      </span>
-    ),
-    ...b.parts.map((p, i) => {
-      if (p.kind === 'text') return <Fragment key={i}>{p.text}</Fragment>;
-      if (p.kind === 'bold') return <b key={i}>{p.text}</b>;
-      const s = sources[p.n]!;
-      return (
-        <Link key={i} className="cite" href={sourceHref(s, focus.get(p.n))} aria-label={`出處 ${p.n}：EP${s.ep} ${formatTimestamp(s.t)}`}>
-          {p.n}
-        </Link>
-      );
-    }),
-  ];
-  return groups.map((g, i) =>
-    g.kind === 'ul' ? (
-      <ul key={i}>
-        {g.items.map((b, j) => (
-          <li key={j}>{parts(b)}</li>
-        ))}
-      </ul>
-    ) : (
-      <p key={i}>{parts(g.items[0]!)}</p>
-    ),
   );
 }
 

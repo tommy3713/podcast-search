@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy the live database to data/prod.db for local testing. Listeners' questions
 # (ask_log, ask_usage), who sent each typo report (typo_reports.user_id) and who sent feedback
-# with their email (feedback.user_id, email) are removed on
+# with their email (feedback.user_id, email) and who shared an answer (shares.user_id) are removed on
 # the VPS before anything is downloaded, and the live file is only read: the work happens
 # on an online backup copy in /tmp.
 #   scripts/pull-prod-db.sh && DB_PATH=data/prod.db npm run dev
@@ -24,6 +24,9 @@ ssh -i "$KEY" "$HOST" 'set -e
   fi
   if [ -n "$(sqlite3 "$f" "SELECT 1 FROM sqlite_master WHERE name = '\''ask_retries'\''")" ]; then
     sqlite3 "$f" "DELETE FROM ask_retries;"
+  fi
+  if [ -n "$(sqlite3 "$f" "SELECT 1 FROM sqlite_master WHERE name = '\''shares'\''")" ]; then
+    sqlite3 "$f" "UPDATE shares SET user_id = NULL, ask_id = NULL;"
   fi
   sqlite3 "$f" "VACUUM;"
   gzip -c "$f"' | gunzip > "$OUT.tmp"

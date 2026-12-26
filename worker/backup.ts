@@ -120,6 +120,8 @@ export function stripAskLog(file: string): void {
     if (db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'typo_reports'`).get()) db.exec('UPDATE typo_reports SET user_id = NULL');
     // Nor who sent feedback, or their email (kept FEEDBACK_KEEP_DAYS on the live database)
     if (hasTable(db, 'feedback')) db.exec('UPDATE feedback SET user_id = NULL, email = NULL');
+    // Nor whose a shared answer is, or which question (whose id a restore gives to another one)
+    if (hasTable(db, 'shares')) db.exec('UPDATE shares SET user_id = NULL, ask_id = NULL');
     db.exec('VACUUM');
   } finally {
     db.close();

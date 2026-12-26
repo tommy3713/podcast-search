@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { ImageResponse } from 'next/og';
+import type { ReactElement } from 'react';
 import subsetFont from 'subset-font';
 import type { DB } from '../db.ts';
 import { formatDate } from '../format.ts';
@@ -155,12 +156,19 @@ function card(ep: OgEpisode, date: string) {
 async function draw(ep: OgEpisode): Promise<ArrayBuffer> {
   const date = formatDate(ep.publishedAt);
   const shown = { ...ep, line: fit(ep.line, LINE_UNITS), keys: ep.keys.map((k) => fit(k, KEY_UNITS)), stocks: fitStocks(ep.stocks) };
+  return drawPng(card(shown, date), OG_SIZE, [`EP${ep.no}`, shown.line], ['股癌 Gooaye', date, ...shown.keys, ...shown.stocks, 'Gooaye Search', '非官方粉絲網站']);
+}
+
+// A PNG with the two fonts ('Serif', 'Sans') cut down to the characters each draws
+export async function drawPng(node: ReactElement, size: { width: number; height: number }, serifTexts: string[], sansTexts: string[]): Promise<ArrayBuffer> {
   const { serif, sans } = await loadFonts();
-  const serifText = glyphs([`EP${ep.no}`, shown.line]);
-  const sansText = glyphs(['股癌 Gooaye', date, ...shown.keys, ...shown.stocks, 'Gooaye Search', '非官方粉絲網站']);
-  const [serifSub, sansSub] = await Promise.all([subsetFont(serif, serifText, { targetFormat: 'sfnt' }), subsetFont(sans, sansText, { targetFormat: 'sfnt' })]);
-  return new ImageResponse(card(shown, date), {
-    ...OG_SIZE,
+  const [serifSub, sansSub] = await Promise.all([
+    // A font cut down to nothing doesn't draw
+    subsetFont(serif, glyphs(serifTexts) || ' ', { targetFormat: 'sfnt' }),
+    subsetFont(sans, glyphs(sansTexts) || ' ', { targetFormat: 'sfnt' }),
+  ]);
+  return new ImageResponse(node, {
+    ...size,
     fonts: [
       { name: 'Serif', data: serifSub, weight: 700, style: 'normal' },
       { name: 'Sans', data: sansSub, weight: 500, style: 'normal' },
