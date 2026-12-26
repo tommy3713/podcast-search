@@ -18,7 +18,9 @@ const config: NextConfig = {
   // src/lib/og/episode-image.tsx and src/app/ep/[no]/opengraph-image.tsx (fonts outside src: the worker copies src)
   outputFileTracingIncludes: {
     '/*': ['./node_modules/sqlite-vec-*/**/*', './src/lib/whisper/multilingual.tiktoken'],
-    // Only the share image's route ('[no]' is a glob class there, so '*')
+    // Only the share images' routes ('[no]' is a glob class there, so '*')
+    '/a/*/opengraph-image': ['./assets/og-fonts/*.otf', './node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm'],
+    '/a/*/image': ['./assets/og-fonts/*.otf', './node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm'],
     '/ep/*/opengraph-image': ['./assets/og-fonts/*.otf', './src/app/opengraph-image.png', './node_modules/harfbuzzjs/dist/harfbuzz-subset.wasm'],
   },
   turbopack: { root },

@@ -3,7 +3,7 @@
 // imports: the page, the route, the admin pages and the worker's Telegram texts share it.
 
 // ask: typed on /ask itself, or anything that doesn't say (a ?q= link from elsewhere)
-export const ENTRIES = ['ask', 'home', 'episode', 'episode_suggested', 'search', 'stock', 'topic'] as const;
+export const ENTRIES = ['ask', 'home', 'episode', 'episode_suggested', 'search', 'stock', 'topic', 'shared'] as const;
 export type Entry = (typeof ENTRIES)[number];
 
 export const ENTRY_LABEL: Record<Entry, string> = {
@@ -14,6 +14,7 @@ export const ENTRY_LABEL: Record<Entry, string> = {
   search: '搜尋沒結果',
   stock: '個股頁',
   topic: '主題頁',
+  shared: '分享頁',
 };
 
 // The request header /api/ask reads it from. Not the body, which the route checks strictly: a
