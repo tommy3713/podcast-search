@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { labelBlocks, parseAnswer } from '../../src/lib/ask/render.ts';
 import { type GoldenQuestion, needed, parseGolden, questionHash } from './golden.ts';
 import { pool } from './run.ts';
-import { currentPrompt, type PromptRecord } from './prompt.ts';
-import { compare, type EvalMeta, type EvalResult, failureReasons, type QuestionResult, type RunResult, type Status, summarize, type Summary } from './score.ts';
+import type { PromptRecord } from './prompt.ts';
+import { compare, type EvalMeta, type EvalResult, failureReasons, type QuestionResult, type RunResult, type SourceRef, type Status, summarize, type Summary } from './score.ts';
 
 const run = promisify(execFile);
 
@@ -49,16 +49,42 @@ export type RunListItem = {
   summary: Summary;
 };
 
+// In a process of its own, so neither old versions nor an edited one load into the server
+async function readPrompt(agent?: string): Promise<PromptRecord> {
+  const { stdout } = await run(process.execPath, ['--import', 'tsx', path.join(import.meta.dirname, 'prompt-at.ts'), ...(agent ? [agent] : [])], { cwd: path.resolve(import.meta.dirname, '../..'), maxBuffer: 16 * 1024 * 1024 });
+  return JSON.parse(stdout) as PromptRecord;
+}
+
 const fileNameOf = (m: EvalMeta) => `${m.startedAt.replace(':', '')}-${m.sha}${m.broad ? '-broad' : ''}${m.partial ? '-partial' : ''}.json`;
 const isResult = (d: unknown): d is EvalResult => {
   const r = d as EvalResult | null;
   return typeof r?.meta?.runs === 'number' && Array.isArray(r.questions) && r.questions.length > 0;
 };
+const totals = (questions: QuestionResult[]) => {
+  const total = { pass: 0, unstable: 0, fail: 0 };
+  for (const q of questions) total[q.status]++;
+  return total;
+};
+
+// compare(), plus both sides counted over the questions they share unchanged: a question
+// added since is not a change in the score
+function compareShared(before: EvalResult, after: EvalResult) {
+  const diff = compare(before, after);
+  const skip = new Set([...diff.added, ...diff.rewritten]);
+  const ids = new Set(after.questions.filter((q) => !skip.has(q.id)).map((q) => q.id));
+  const side = (r: EvalResult) => {
+    const questions = r.questions.filter((q) => ids.has(q.id));
+    return { total: totals(questions), summary: summarize({ ...r, questions }) };
+  };
+  return { diff, shared: { count: ids.size, before: side(before), after: side(after) } };
+}
+
 const isClean = (sha: string) => /^[0-9a-f]{7,40}$/.test(sha);
 
 export class EvalView {
   private cache = new Map<string, { stamp: string; item: RunListItem | null; prompt?: PromptRecord }>();
   private goldens = new Map<string, Map<string, GoldenQuestion>>();
+  private now?: { stamp: number; record: PromptRecord };
   private prompts = new Map<string, Promise<PromptRecord | null>>();
 
   constructor(
@@ -89,9 +115,7 @@ export class EvalView {
         continue;
       }
       const { prompt, ...meta } = r.meta;
-      const total = { pass: 0, unstable: 0, fail: 0 };
-      for (const q of r.questions) total[q.status]++;
-      const item: RunListItem = { name, kind: meta.broad ? 'broad' : meta.partial ? 'partial' : 'full', baseline: false, dirty: !isClean(meta.sha), meta, total, summary: summarize(r) };
+      const item: RunListItem = { name, kind: meta.broad ? 'broad' : meta.partial ? 'partial' : 'full', baseline: false, dirty: !isClean(meta.sha), meta, total: totals(r.questions), summary: summarize(r) };
       this.cache.set(name, { stamp, item, prompt });
     }
     const all = [...this.cache.values()].flatMap((c) => (c.item ? [c.item] : []));
@@ -157,7 +181,7 @@ export class EvalView {
         question: this.goldenFor(r.meta, q, today).golden?.question ?? '',
         runs: q.runs.map((x) => ({ pass: x.pass, kinds: failureKinds(x) })),
       })),
-      before: before ? { item: this.list().find((i) => i.name === against)!, diff: compare(before, r), status: Object.fromEntries(before.questions.map((q) => [q.id, q.status])) } : null,
+      before: before ? { item: this.list().find((i) => i.name === against)!, ...compareShared(before, r), status: Object.fromEntries(before.questions.map((q) => [q.id, q.status])) } : null,
     };
   }
 
@@ -178,9 +202,11 @@ export class EvalView {
       previous: ids[at - 1] ?? null,
       next: ids[at + 1] ?? null,
       runs: q.runs.map((x) => {
-        const epOf = new Map(x.sources.map((s) => [s.n, s.ep]));
+        // The first results saved no sources; their answers still show every [n]
+        const sources = (x.sources as SourceRef[] | undefined) ?? [];
+        const epOf = new Map(sources.map((s) => [s.n, s.ep]));
         const cited = new Set((x.citedSources ?? []).map((s) => s.n));
-        const blocks = parseAnswer(x.answer, new Set(epOf.keys()));
+        const blocks = parseAnswer(x.answer, x.sources ? new Set(epOf.keys()) : 'all');
         return {
           pass: x.pass,
           kinds: failureKinds(x),
@@ -194,7 +220,7 @@ export class EvalView {
           points: x.checks.points,
           support: x.checks.support ?? null,
           citedSources: x.citedSources ?? null,
-          otherSources: x.sources.filter((s) => !cited.has(s.n)),
+          otherSources: sources.filter((s) => !cited.has(s.n)),
           searches: x.toolCalls,
           ms: x.ms,
           costUsd: x.costUsd + x.judgeCostUsd + (x.supportCostUsd ?? 0),
@@ -208,7 +234,7 @@ export class EvalView {
   async promptVersions() {
     const list = this.list();
     const versions = new Map<string, { record: PromptRecord; current: boolean; runs: string[] }>();
-    const now = currentPrompt();
+    const now = await this.promptNow();
     versions.set(now.hash, { record: now, current: true, runs: [] });
     const records = await pool(list, 4, (i) => this.promptOf(i));
     const unknown: string[] = [];
@@ -228,8 +254,22 @@ export class EvalView {
     const sha = i.meta.sha;
     if (!isClean(sha)) return Promise.resolve(null);
     let p = this.prompts.get(sha);
-    if (!p) this.prompts.set(sha, (p = this.promptAt(sha)));
+    if (!p) {
+      p = this.promptAt(sha);
+      this.prompts.set(sha, p);
+      // Tried again on the next load: the commit may have been fetched by then
+      void p.then((record) => record ?? this.prompts.delete(sha));
+    }
     return p;
+  }
+
+  // The prompt in the code as it is now, not as it was when the server started: worked out
+  // in a new process whenever a file under src/lib changed
+  private async promptNow(): Promise<PromptRecord> {
+    const lib = path.join(this.root, 'src/lib');
+    const stamp = Math.max(...(fs.readdirSync(lib, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts')).map((f) => fs.statSync(path.join(lib, f)).mtimeMs));
+    if (this.now?.stamp !== stamp) this.now = { stamp, record: await readPrompt() };
+    return this.now.record;
   }
 
   // Runs that commit's own systemPrompt, from a copy of its src/ next to this code (where its
@@ -242,9 +282,9 @@ export class EvalView {
     } catch {
       // not worked out yet
     }
-    fs.mkdirSync(dir, { recursive: true });
-    const tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.prompt-'));
+    let tmp: string | undefined;
     try {
+      tmp = fs.mkdtempSync(path.join(import.meta.dirname, '.prompt-'));
       const tar = path.join(tmp, 'src.tar');
       await run('git', ['archive', '-o', tar, sha, 'src/lib', 'package.json'], { cwd: this.root });
       await run('tar', ['-xf', tar, '-C', tmp]);
@@ -252,15 +292,19 @@ export class EvalView {
       const code = fs.readFileSync(agent, 'utf8');
       // The tools weren't exported before eval:view
       fs.appendFileSync(agent, `\nexport { TOOLS as VIEW_TOOLS };\n${/^(export )?const BROAD_TOOLS\b/m.test(code) ? 'export { BROAD_TOOLS as VIEW_BROAD_TOOLS };\n' : ''}`);
-      const { stdout } = await run(process.execPath, ['--import', 'tsx', path.join(import.meta.dirname, 'prompt-at.ts'), agent], { cwd: path.resolve(import.meta.dirname, '../..'), maxBuffer: 16 * 1024 * 1024 });
-      const record = JSON.parse(stdout) as PromptRecord;
-      fs.writeFileSync(file, JSON.stringify(record));
+      const record = await readPrompt(agent);
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(file, JSON.stringify(record));
+      } catch {
+        // a folder that can't be written to: worked out again next time
+      }
       return record;
     } catch (e) {
       console.warn(`⚠️ 讀不出 ${sha} 的提示詞：${(e instanceof Error ? e.message : String(e)).split('\n')[0]}`);
       return null;
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      if (tmp) fs.rmSync(tmp, { recursive: true, force: true });
     }
   }
 }

@@ -116,6 +116,24 @@ describe('EvalView', () => {
     expect(q.runs[0]!.otherSources).toEqual([{ n: 2, ep: 700, t: 5 }]);
   });
 
+  it('counts changes only over the questions both runs share', () => {
+    const before = result('aaaaaaa', '2026-11-10T10:00');
+    const after = result('bbbbbbb', '2026-11-11T10:00');
+    after.questions.push({ ...after.questions[0]!, id: 'detail-02', status: 'fail', runs: [run({ pass: false, checks: { ...checks, retrieved: false, cited: false } })] });
+    save('2026-11-10T1000-aaaaaaa.json', before);
+    save('2026-11-11T1000-bbbbbbb.json', after);
+    const { shared } = view().run('2026-11-11T1000-bbbbbbb.json', '2026-11-10T1000-aaaaaaa.json')!.before!;
+    expect(shared).toMatchObject({ count: 1, before: { total: { pass: 1 } }, after: { total: { pass: 1, fail: 0 }, summary: { hit: { ok: 1, of: 1 } } } });
+  });
+
+  it('opens the first results, which saved no sources', () => {
+    const { sources: _s, citedSources: _c, shown: _w, ...old } = run();
+    save('2026-11-10T1000-aaaaaaa.json', result('aaaaaaa', '2026-11-10T10:00', {}, [old as RunResult]));
+    const r = view().question('2026-11-10T1000-aaaaaaa.json', 'detail-01')!.runs[0]!;
+    expect(r).toMatchObject({ otherSources: [], citedSources: null });
+    expect(r.blocks[0]!.parts).toContainEqual({ kind: 'cite', n: 1 });
+  });
+
   it('groups runs by the prompt saved with them; uncommitted code without one is unknown', async () => {
     const now = currentPrompt();
     save('2026-11-10T1000-aaaaaaa-dirty-1.json', result('aaaaaaa-dirty-1', '2026-11-10T10:00', { prompt: now }));

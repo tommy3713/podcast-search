@@ -4,6 +4,7 @@ const SITE = 'https://gooaye-notes.com';
 const TYPES = { detail: '細節', typo: '錯字', list: '清單', time: '時間', crowded: '常見詞', safety: '安全', not_found: '找不到' };
 const STATUS = { pass: '通過', unstable: '不穩定', fail: '失敗' };
 const main = document.getElementById('main');
+let turn = 0; // counts the pages opened, so a slow one can't replace a later one
 
 const SVG = new Set(['svg', 'g', 'line', 'path', 'circle', 'text', 'rect']);
 function h(tag, attrs, ...kids) {
@@ -19,8 +20,11 @@ function h(tag, attrs, ...kids) {
 }
 const show = (...kids) => main.replaceChildren(...h('div', {}, ...kids).childNodes);
 const api = async (path, params = {}) => {
+  const mine = turn;
   const res = await fetch(`/api/${path}?${new URLSearchParams(params)}`);
   const data = await res.json();
+  // The reader has opened something else meanwhile: route() drops this page
+  if (mine !== turn) throw new Error('stale');
   if (!res.ok) throw new Error(data.error);
   return data;
 };
@@ -70,14 +74,15 @@ async function overview(runs, params) {
   const full = runs.filter((r) => r.kind === 'full');
   if (!full.length) return show(h('p', {}, '還沒有完整的 eval 結果。先跑 ', h('code', {}, 'npm run eval'), '，再重新整理。'));
   const cur = full.find((r) => r.name === params.get('run')) ?? full[0];
-  const base = params.has('vs') ? full.find((r) => r.name === params.get('vs')) : cur.baseline ? full[full.indexOf(cur) + 1] : full.find((r) => r.baseline);
+  const base = params.has('vs') && params.get('vs') !== cur.name ? full.find((r) => r.name === params.get('vs')) : cur.baseline ? full[full.indexOf(cur) + 1] : full.find((r) => r.baseline);
   const go = (run, vs) => (location.hash = `#/?${new URLSearchParams({ run, vs })}`);
   const [{ before }, prompts] = await Promise.all([api('run', { name: cur.name, against: base?.name ?? '' }), api('prompts')]);
   const versionOf = new Map(prompts.versions.flatMap((v) => v.runs.map((r) => [r, v.record.hash])));
   const now = prompts.versions.find((v) => v.current);
 
   const s = cur.summary;
-  const b = base?.summary;
+  // Changes count only the questions both runs share, like the eval's own report
+  const shared = before?.shared.count ? before.shared : null;
   const delta = (a, c, unit = '') => {
     if (a === null || c === null || c === undefined) return null;
     const d = a - c;
@@ -87,7 +92,7 @@ async function overview(runs, params) {
   const tile = (name, value, change, note) => h('div', { class: 'tile' }, h('span', { class: 'small muted' }, name), h('b', {}, value), change, h('span', { class: 'small muted' }, note));
   const ratio = (name, key, unit) => {
     const r = rate(s[key]);
-    return tile(name, r === null ? '—' : pct(r), b && delta(r, rate(b[key])), r === null ? '那時還沒有這項' : `${s[key].ok}/${s[key].of} ${unit}`);
+    return tile(name, r === null ? '—' : pct(r), shared && delta(rate(shared.after.summary[key]), rate(shared.before.summary[key])), r === null ? '那時還沒有這項' : `${s[key].ok}/${s[key].of} ${unit}`);
   };
   const cost = s.askCostUsd + s.judgeCostUsd + s.supportCostUsd;
   const promptNow = versionOf.get(cur.name) === now.record.hash;
@@ -97,8 +102,9 @@ async function overview(runs, params) {
     h('div', { class: 'row', style: 'margin-bottom:14px' }, picker('看', full, cur.name, (v) => go(v, base?.name ?? '')), picker('比較對象', full.filter((r) => r !== cur), base?.name, (v) => go(cur.name, v), '不比較'), h('a', { class: 'small', href: to('run', cur.name) + (base ? `?vs=${encodeURIComponent(base.name)}` : '') }, '看每一題 →')),
     !promptNow && h('div', { class: 'warnbox small' }, '這次結果用的提示詞', versionOf.has(cur.name) ? '跟現在程式裡的不同' : '不明（跑的時候有未提交的修改）', '，分數不代表現在的版本。', h('a', { href: to('prompt') }, '看差異')),
     changedBox(before),
+    shared && h('p', { class: 'small muted' }, `＋－是跟比較對象的差距，只算兩次都有而且沒改過的 ${shared.count} 題。`),
     h('div', { class: 'tiles' },
-      tile('每次都通過的題目', pct(passRate(cur)), base && delta(passRate(cur), passRate(base)), `${cur.total.pass}/${count(cur)} 題`),
+      tile('每次都通過的題目', pct(passRate(cur)), shared && delta(passRate(shared.after), passRate(shared.before)), `${cur.total.pass}/${count(cur)} 題`),
       ratio('搜到預期集數', 'hit', '次'),
       ratio('檢查點通過率', 'points', '個'),
       ratio('出處正確率', 'support', '個出處'),
@@ -106,7 +112,7 @@ async function overview(runs, params) {
       tile('成本', `$${cost.toFixed(2)}`, null, `每次平均 ${s.avgToolCalls.toFixed(1)} 次搜尋、${(s.avgMs / 1000).toFixed(1)} 秒`),
     ),
     s.errors > 0 && h('div', { class: 'warnbox small' }, `有 ${s.errors} 次執行出錯，不算進上面的比率。`),
-    h('div', { class: 'cols' }, typeBars(cur, base), dumbbell(cur, base)),
+    h('div', { class: 'cols' }, typeBars(cur, base), dumbbell(cur, base, shared)),
     trend([...full].reverse(), cur, versionOf),
     others(runs.filter((r) => r.kind !== 'full')),
   );
@@ -126,12 +132,13 @@ function typeBars(cur, base) {
     })));
 }
 
-function dumbbell(cur, base) {
+function dumbbell(cur, base, shared) {
   if (!base) return h('section', { class: 'card' }, h('h2', {}, '跟上次比'), h('p', { class: 'muted' }, '上面選一次結果來比。'));
-  const rows = cur.summary.byType.map((t) => ({ t, o: typeRow(base, t.type) })).filter((r) => r.o).map(({ t, o }) => ({ type: t.type, a: (100 * o.pass) / typeTotal(o), b: (100 * t.pass) / typeTotal(t), was: `${o.pass}/${typeTotal(o)}`, is: `${t.pass}/${typeTotal(t)}` })).sort((x, y) => x.b - x.a - (y.b - y.a));
+  if (!shared) return h('section', { class: 'card' }, h('h2', {}, '哪個題型變了'), h('p', { class: 'muted' }, '兩次沒有共同的題目可以比。'));
+  const rows = shared.after.summary.byType.map((t) => ({ t, o: typeRow(shared.before, t.type) })).filter((r) => r.o).map(({ t, o }) => ({ type: t.type, a: (100 * o.pass) / typeTotal(o), b: (100 * t.pass) / typeTotal(t), was: `${o.pass}/${typeTotal(o)}`, is: `${t.pass}/${typeTotal(t)}` })).sort((x, y) => x.b - x.a - (y.b - y.a));
   const W = 520, L = 64, R = 48, H = 32, x = (v) => L + ((W - L - R) * v) / 100;
   const height = rows.length * H + 26;
-  return h('section', { class: 'card' }, h('h2', {}, '哪個題型變了'), h('p', { class: 'small muted' }, '每次都通過的題目比例。退步最多的在上面；題數少的題型，一題就會差很多。'),
+  return h('section', { class: 'card' }, h('h2', {}, '哪個題型變了'), h('p', { class: 'small muted' }, `每次都通過的題目比例，只算共同的 ${shared.count} 題。退步最多的在上面；題數少的題型，一題就會差很多。`),
     legend([[`比較對象 ${when(base)}`, 'var(--axis)'], [`這次 ${when(cur)}`, 'var(--s1)']], true),
     h('svg', { viewBox: `0 0 ${W} ${height}`, width: '100%', role: 'img', 'aria-label': rows.map((r) => `${TYPES[r.type]} ${r.was} 變 ${r.is}`).join('；') },
       [0, 25, 50, 75, 100].map((v) => [h('line', { x1: x(v), x2: x(v), y1: 0, y2: height - 22, stroke: 'var(--line)' }), h('text', { x: x(v), y: height - 6, 'text-anchor': 'middle' }, `${v}%`)]),
@@ -200,7 +207,7 @@ function others(runs) {
 async function runPage(runs, kinds, name, params) {
   const cur = runs.find((r) => r.name === name);
   if (!cur) throw new Error('找不到這次結果');
-  const vs = params.get('vs') ?? '';
+  const vs = params.get('vs') === name ? '' : (params.get('vs') ?? '');
   const data = await api('run', { name, against: vs });
   const { before } = data;
   const set = (k, v) => {
@@ -210,11 +217,12 @@ async function runPage(runs, kinds, name, params) {
     location.hash = `${to('run', name)}?${p}`;
   };
   const [type, status, kind, change] = ['type', 'status', 'kind', 'change'].map((k) => params.get(k) ?? '');
+  const wantChange = before ? change : ''; // its control is only there with a comparison
   const CHANGE = { regressed: '退步', fixed: '修好', wobbly: '變得不穩定', added: '新題目', rewritten: '題目改過' };
   const changeOf = (id) => before && Object.keys(CHANGE).find((k) => before.diff[k].includes(id));
   const kindsOf = (q) => [...new Set(q.runs.flatMap((r) => r.kinds))];
   const order = { fail: 0, unstable: 1, pass: 2 };
-  const shown = data.questions.filter((q) => (!type || q.type === type) && (!status || q.status === status) && (!kind || kindsOf(q).includes(kind)) && (!change || changeOf(q.id) === change)).sort((a, b) => order[a.status] - order[b.status]);
+  const shown = data.questions.filter((q) => (!type || q.type === type) && (!status || q.status === status) && (!kind || kindsOf(q).includes(kind)) && (!wantChange || changeOf(q.id) === wantChange)).sort((a, b) => order[a.status] - order[b.status]);
   const choose = (label, key, value, options) => h('label', { class: 'small' }, `${label} `, h('select', { onchange: (e) => set(key, e.target.value) }, h('option', { value: '', selected: !value }, '全部'), options.map(([v, text]) => h('option', { value: v, selected: v === value }, text))));
   const n = (f) => data.questions.filter(f).length;
 
@@ -334,7 +342,7 @@ async function promptPage(runs, params) {
   };
   const cur = versions.find((v) => v.record.hash === params.get('v')) ?? versions[0];
   const older = versions[versions.indexOf(cur) + 1];
-  const vs = params.has('vs') ? versions.find((v) => v.record.hash === params.get('vs')) : undefined;
+  const vs = params.has('vs') ? versions.find((v) => v.record.hash === params.get('vs') && v !== cur) : undefined;
   const broad = params.get('broad') === '1' && !!cur.record.broad;
   const set = (o) => {
     const p = new URLSearchParams(params);
@@ -408,7 +416,6 @@ function ends(x, y) {
 const marked = (t, [s, e]) => [t.slice(0, s), h('mark', {}, t.slice(s, t.length - e)), t.slice(t.length - e)];
 
 // ---- routes
-let turn = 0;
 let lastPath = '';
 async function route() {
   const mine = ++turn;
@@ -423,7 +430,6 @@ async function route() {
   if (path !== lastPath) show(h('p', { class: 'muted' }, '載入中…'));
   try {
     const { runs, kinds } = await api('runs');
-    if (mine !== turn) return;
     if (page === 'prompt') await promptPage(runs, params);
     else if (page === 'run' && id) await questionPage(runs, kinds, name, id, params);
     else if (page === 'run') {
@@ -434,6 +440,7 @@ async function route() {
     if (path !== lastPath && !params.has('v')) scrollTo(0, 0);
     lastPath = path;
   } catch (e) {
+    if (mine !== turn) return;
     show(h('p', {}, `讀取失敗：${e.message}`));
   }
 }

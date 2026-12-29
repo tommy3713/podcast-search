@@ -1,8 +1,9 @@
-// Prints the PromptRecord of the agent.ts in a checked-out copy of an older commit:
-//   tsx scripts/eval/prompt-at.ts <dir>/agent-copy.ts
-// Run as its own process by view-data.ts, so old versions of the code don't pile up in the server.
+// Prints the PromptRecord of the code as it is now, or of an agent.ts copied from an older
+// commit (view-data.ts prepares the copy and runs this as its own process):
+//   tsx scripts/eval/prompt-at.ts [<copy>/src/lib/ask/agent.ts]
 import { pathToFileURL } from 'node:url';
-import { promptRecord } from './prompt.ts';
+import { currentPrompt, promptRecord } from './prompt.ts';
 
-const old = await import(pathToFileURL(process.argv[2]!).href);
-process.stdout.write(JSON.stringify(promptRecord({ systemPrompt: old.systemPrompt, tools: old.VIEW_TOOLS, broadTools: old.VIEW_BROAD_TOOLS })));
+const copy = process.argv[2];
+const old = copy && (await import(pathToFileURL(copy).href));
+process.stdout.write(JSON.stringify(old ? promptRecord({ systemPrompt: old.systemPrompt, tools: old.VIEW_TOOLS, broadTools: old.VIEW_BROAD_TOOLS }) : currentPrompt()));
