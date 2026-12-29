@@ -17,3 +17,6 @@ data/
 
 .claude/settings.local.json
 .claude/worktrees/
+
+# Copies of older code eval:view reads old prompts from; deleted when done
+/scripts/eval/.prompt-*/

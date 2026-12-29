@@ -87,7 +87,7 @@ const SCOPE_PROPERTIES = {
   until: { type: ['string', 'null'], description: '只查這天（YYYY-MM-DD，含）之前的集數，不限就 null' },
 };
 
-const TOOLS: OpenAI.Responses.Tool[] = [
+export const TOOLS: OpenAI.Responses.Tool[] = [
   {
     type: 'function',
     name: 'search_transcript',
@@ -120,7 +120,7 @@ const TOOLS: OpenAI.Responses.Tool[] = [
 
 // 擴大搜尋's tools: the same without since / until, so nothing the model reads offers a date
 // range it can't have (the arguments are dropped too, NO_DATES)
-const BROAD_TOOLS: OpenAI.Responses.Tool[] = TOOLS.map((t) => {
+export const BROAD_TOOLS: OpenAI.Responses.Tool[] = TOOLS.map((t) => {
   if (t.type !== 'function') return t;
   const params = structuredClone(t.parameters) as { properties: Record<string, unknown>; required: string[] };
   delete params.properties.since;

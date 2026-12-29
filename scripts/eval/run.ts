@@ -52,7 +52,7 @@ export async function runQuestion(q: GoldenQuestion, deps: RunDeps): Promise<Run
         recorder.see(e);
         if (e.type === 'sources') {
           for (const s of e.sources) {
-            refs.set(s.n, { n: s.n, ep: s.ep });
+            refs.set(s.n, { n: s.n, ep: s.ep, t: s.t });
             // As the page's source card shows it
             texts.set(s.n, { n: s.n, ep: s.ep, t: s.t, text: s.label ? `${s.label}：${s.text}` : s.text });
           }
