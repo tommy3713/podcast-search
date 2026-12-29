@@ -2,11 +2,13 @@
 // status, and how two eval results compare. No I/O here.
 import { parseAnswer, shownWithoutLabels } from '../../src/lib/ask/render.ts';
 import { type GoldenQuestion, needed, type QuestionType } from './golden.ts';
+import type { PromptRecord } from './prompt.ts';
 import type { CitedSource, SupportVerdict } from './support.ts';
 
 export type PointVerdict = { ok: boolean; reason: string };
 
-export type SourceRef = { n: number; ep: number };
+// `t`: where in the episode, in seconds; missing in results from before `npm run eval:view`
+export type SourceRef = { n: number; ep: number; t?: number };
 
 // A citation in a line that names episodes, pointing at a source from none of them:
 // the answer says EP707 and links to EP709, so the reader lands on the wrong passage
@@ -148,7 +150,8 @@ export type RunResult = RunFacts & {
   supportError?: string;
 };
 
-export type QuestionResult = { id: string; type: QuestionType; hash: string; status: Status; runs: RunResult[] };
+// `golden`: the question as it was asked and scored; missing in older results
+export type QuestionResult = { id: string; type: QuestionType; hash: string; status: Status; runs: RunResult[]; golden?: GoldenQuestion };
 
 // Which data a result was run on. `stamp` changes when an episode is published again
 // (new chunk and mention ids) or summary points are added, which the episode range alone
@@ -173,6 +176,7 @@ export type EvalMeta = {
   supportModel?: string; // missing in results from before the source check
   runs: number;
   partial: boolean; // --only was used
+  prompt?: PromptRecord; // what the model was told; missing in older results
 };
 
 export type EvalResult = { meta: EvalMeta; questions: QuestionResult[] };

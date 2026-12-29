@@ -13,6 +13,7 @@
     "dev:seed": "tsx scripts/dev-seed.ts data/dev.db",
     "db:pull": "scripts/pull-prod-db.sh",
     "eval": "tsx --env-file-if-exists=.env.local scripts/eval.ts",
+    "eval:view": "tsx scripts/eval-view.ts",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
