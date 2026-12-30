@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ShareTools } from '@/components/ShareTools';
 
 export type ShareRef = { code: string; key: string };
 
@@ -34,6 +35,8 @@ async function send(method: 'POST' | 'DELETE', body: object): Promise<{ status: 
     return { status: 0, data: { error: '連線中斷，請再試一次。' } };
   }
 }
+
+const toolsOf = (code: string) => ({ path: `/a/${code}`, image: { url: `/a/${code}/image`, name: `gooaye-${code}.png` } });
 
 // 分享 under one's own answer: says what becomes public, makes the page on the second press,
 // then offers its link and image
@@ -73,7 +76,7 @@ export function ShareAnswer({ logId, share, onShare }: { logId: number; share?: 
               <a className="share-url mono" href={`/a/${share.code}`} target="_blank">
                 {window.location.host}/a/{share.code}
               </a>
-              <ShareTools code={share.code}>
+              <ShareTools {...toolsOf(share.code)}>
                 <CancelShare
                   share={share}
                   onGone={() => {
@@ -103,79 +106,6 @@ export function ShareAnswer({ logId, share, onShare }: { logId: number; share?: 
         </div>
       )}
     </div>
-  );
-}
-
-// Copy the link, save the image, the system's share sheet. On a phone the image goes to the
-// share sheet too, which can put it in the photo library (a download lands in Files).
-export function ShareTools({ code, children }: { code: string; children?: ReactNode }) {
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [canShare, setCanShare] = useState(false);
-  const image = useRef<File | null>(null);
-  useEffect(() => setCanShare(typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches), []);
-  const url = () => `${window.location.origin}/a/${code}`;
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(url());
-      setNote('連結複製好了。');
-    } catch {
-      setNote(`複製不了，請自己複製：${url()}`);
-    }
-  }
-
-  async function save() {
-    setNote(null);
-    setBusy(true);
-    try {
-      if (!image.current) {
-        const res = await fetch(`/a/${code}/image`);
-        if (!res.ok) throw new Error(String(res.status));
-        image.current = new File([await res.blob()], `gooaye-${code}.png`, { type: 'image/png' });
-      }
-      const file = image.current;
-      if (canShare && navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file] });
-      } else {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(file);
-        a.download = file.name;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
-      }
-    } catch (err) {
-      const name = err instanceof Error ? err.name : '';
-      // The press had run out by the time the image was drawn; it is here now
-      if (name === 'NotAllowedError') setNote('圖片好了，再按一次「存圖片」。');
-      else if (name !== 'AbortError') setNote('圖片拿不到，請再試一次。');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <div className="share-tools">
-        <button type="button" className="btn primary" onClick={copy}>
-          複製連結
-        </button>
-        <button type="button" className="btn" disabled={busy} onClick={save}>
-          {busy ? '準備圖片…' : '存圖片'}
-        </button>
-        {canShare && (
-          <button type="button" className="btn" onClick={() => navigator.share({ url: url() }).catch(() => {})}>
-            分享到…
-          </button>
-        )}
-        {children}
-      </div>
-      {note && (
-        <p className="fine" role="status">
-          {note}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -222,7 +152,7 @@ export function SharedPageTools({ code }: { code: string }) {
   }, [code]);
   return (
     <div className="share">
-      <ShareTools code={code}>{key && <CancelShare share={{ code, key }} onGone={() => window.location.reload()} />}</ShareTools>
+      <ShareTools {...toolsOf(code)}>{key && <CancelShare share={{ code, key }} onGone={() => window.location.reload()} />}</ShareTools>
     </div>
   );
 }

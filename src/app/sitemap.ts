@@ -1,5 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { sitemapEpisodes } from '@/lib/episodes';
+import { RECAP_PATH } from '@/lib/recap';
+import { recapData } from '@/lib/recap-data';
 import { SITE_URL } from '@/lib/seo';
 import { SPONSOR_INDEX_MIN_EPISODES, listedSponsors, sponsorHref } from '@/lib/sponsors';
 import { stockData } from '@/lib/stock-pages';
@@ -19,6 +21,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const sponsorPages = listedSponsors(sponsors).filter((s) => s.episodes.length >= SPONSOR_INDEX_MIN_EPISODES);
   // Items with one episode are noindex: the category page links straight to the moment
   const topicItems = TOPIC_CATEGORIES.flatMap((c) => listedTopics(topics, c.slug).filter((i) => i.episodes.length >= TOPIC_INDEX_MIN_EPISODES));
+  const recap = await recapData();
   return [
     // The list changes when a new episode comes out
     { url: `${SITE_URL}/`, lastModified: latest, changeFrequency: 'weekly', priority: 1 },
@@ -35,6 +38,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       return [{ url: `${SITE_URL}${topicCategoryHref(c)}`, lastModified: newest, changeFrequency: 'weekly' as const }];
     }),
     ...topicItems.map((i) => ({ url: `${SITE_URL}${topicHref(i)}`, lastModified: i.episodes[0]!.publishedAt, changeFrequency: 'monthly' as const })),
+    ...(recap ? [{ url: `${SITE_URL}${RECAP_PATH}`, lastModified: latest, changeFrequency: 'monthly' as const }] : []),
     { url: `${SITE_URL}/about`, changeFrequency: 'yearly' },
   ];
 }

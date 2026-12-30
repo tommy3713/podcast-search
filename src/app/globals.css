@@ -863,3 +863,46 @@ blockquote.bare { font-family: var(--font-body); font-weight: 600; }
 .admin-feedback-detail dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 14px; }
 .admin-feedback-detail dt { color: var(--muted); }
 .admin-feedback-detail dd { margin: 0; overflow-wrap: anywhere; }
+
+/* /2026, the year in review: big numbers, two columns, each card one thing to post */
+.recap-promo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 18px; text-decoration: none; color: var(--fg); background: var(--accent-soft); border-color: transparent; }
+.recap-promo b { font-family: var(--font-display); font-size: 18px; }
+.recap-promo .go { margin-left: auto; color: var(--accent); font-weight: 600; }
+.recap-promo:hover b { color: var(--accent); }
+.home.recap { max-width: 1040px; gap: 28px; }
+.recap-head { display: grid; gap: 12px; padding-block: 20px 4px; }
+.recap-head h1 { margin: 0; font-family: var(--font-display); font-size: clamp(32px, 7vw, 56px); line-height: 1.2; }
+.recap-head p, .recap-wall p, .recap-end p { margin: 0; }
+.recap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.recap-card { padding: 22px 24px; display: flex; flex-direction: column; gap: 12px; min-width: 0; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 72px); }
+.recap-card h2, .recap-wall h2, .recap-end h2 { margin: 0; font-size: 17px; }
+.recap-card p { margin: 0; }
+.recap-big { font-family: var(--font-display); font-size: 22px; font-weight: 700; line-height: 1.1; }
+.recap-big b { font-size: 64px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.recap-lead { color: var(--muted); }
+.recap-rows { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 12px; }
+.recap-rows li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline; }
+.recap-rows .n { font-weight: 500; overflow-wrap: anywhere; }
+.recap-rows .n a { color: inherit; text-decoration: underline; text-decoration-color: var(--muted); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.recap-rows .n a:hover { color: var(--accent); }
+.recap-rows .v { font-variant-numeric: tabular-nums; color: var(--muted); }
+.recap-rows .b { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--logo-ring); }
+.recap-rows .q { grid-column: 1 / -1; font-size: 14px; color: var(--muted); }
+.recap-rows .at { white-space: nowrap; }
+.recap-rows .at .ts { text-decoration: none; }
+.save-image { margin-top: auto; padding-top: 6px; display: grid; gap: 6px; justify-items: start; }
+.recap-wall { padding: 22px 24px; display: grid; gap: 12px; }
+.recap-wall ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.recap-wall a { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 6px; border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 24px; text-decoration: none; white-space: nowrap; }
+.recap-wall a:hover { background: var(--accent-soft); }
+.recap-end { display: grid; gap: 12px; }
+@media (max-width: 640px) {
+  .recap-grid { grid-template-columns: minmax(0, 1fr); }
+  .recap-card, .recap-wall { padding: 18px; }
+}
+/* The first card across the grid, so the other eight pair up */
+.recap-card:first-child { grid-column: 1 / -1; }
+@media (min-width: 641px) {
+  .recap-card:first-child .recap-rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  .recap-card:first-child .recap-rows li { grid-template-columns: minmax(0, 1fr); }
+}
