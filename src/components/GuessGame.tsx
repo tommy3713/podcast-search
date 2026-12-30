@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { PlayTs } from '@/components/StockPlayer';
 import type { Daily, DailyQuestion } from '@/lib/guess/daily';
-import { addGuess, GUESS_PATH, type GuessEvent, type Mark, markOf, openDay, type Saved, shareText, squares, STORE_KEY } from '@/lib/guess/guess';
+import { taipeiDate } from '@/lib/format';
+import { addGuess, GUESS_PATH, guessDay, type GuessEvent, isStale, type Mark, markOf, openDay, type Saved, setOf, shareText, squares, STORE_KEY } from '@/lib/guess/guess';
 
 const VERDICT: Record<Mark, string> = { hit: '猜中了！', near: '差一年！', miss: '猜錯了。' };
 
@@ -28,6 +30,8 @@ function Listen({ q }: { q: DailyQuestion }) {
 
 export function GuessGame({ daily: { day, years, questions } }: { daily: Daily }) {
   const total = questions.length;
+  const set = setOf(questions);
+  const router = useRouter();
   // null until the browser's own state is read: the buttons wait for it, so a guess can't be
   // made on a question already answered
   const [saved, setSaved] = useState<Saved | null>(null);
@@ -44,15 +48,29 @@ export function GuessGame({ daily: { day, years, questions } }: { daily: Daily }
     } catch {
       // No storage (blocked): a game that isn't remembered
     }
-    const s = openDay(raw, day, total);
+    const s = openDay(raw, day, set);
     setSaved(s);
     setAt(s.guesses.length);
-  }, [day, total]);
+  }, [day, set]);
+
+  // A tab left open over midnight (phones bring them back as they were) gets the new day's
+  // lines when it is looked at again; the page's key starts the game over
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState === 'visible' && guessDay(taipeiDate()) !== day) router.refresh();
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('pageshow', check);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('pageshow', check);
+    };
+  }, [day, router]);
 
   function keep(s: Saved) {
     setSaved(s);
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(s));
+      if (!isStale(localStorage.getItem(STORE_KEY), day)) localStorage.setItem(STORE_KEY, JSON.stringify(s));
     } catch {}
   }
 

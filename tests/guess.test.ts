@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { askStats } from '@/lib/ask/log.ts';
 import { type DB, openDb } from '@/lib/db.ts';
 import { dailyGuess, QUESTIONS } from '@/lib/guess/daily.ts';
-import { addGuess, guessDay, markOf, openDay, pickDay, shareText } from '@/lib/guess/guess.ts';
+import { addGuess, guessDay, isStale, markOf, openDay, pickDay, shareText } from '@/lib/guess/guess.ts';
 import { countGuess, guessCounts } from '@/lib/guess/stats.ts';
 import { formatStats } from '../worker/stats.ts';
 
@@ -14,8 +14,8 @@ beforeEach(() => {
 });
 
 describe('the day', () => {
-  it('counts from 1/1, and is day 1 before it', () => {
-    expect(['2026-12-30', '2027-01-01', '2027-01-02', '2028-01-01'].map(guessDay)).toEqual([1, 1, 2, 366]);
+  it('counts from the first day, and is day 1 before it', () => {
+    expect(['2026-12-29', '2026-12-30', '2026-12-31', '2027-12-30'].map(guessDay)).toEqual([1, 1, 2, 366]);
   });
   it('takes three a day and starts over, leaving out the odd ones at the end', () => {
     const all = [1, 2, 3, 4, 5, 6, 7];
@@ -46,7 +46,7 @@ describe('the lines', () => {
 });
 
 describe('a game', () => {
-  const play = (raw: string | null, day: number) => [2020, 2021, 2022].reduce((s, y) => addGuess(s, y, 3), openDay(raw, day, 3));
+  const play = (raw: string | null, day: number) => [2020, 2021, 2022].reduce((s, y) => addGuess(s, y, 3), openDay(raw, day, 'a'));
   it('marks and shares without the answers', () => {
     expect([markOf(2021, 2021), markOf(2020, 2021), markOf(2023, 2021)]).toEqual(['hit', 'near', 'miss']);
     expect(shareText(12, ['hit', 'near', 'miss'], 'https://x/guess')).toBe('股癌猜年份 #12　1/3\n🟩🟨⬜\nhttps://x/guess');
@@ -56,17 +56,25 @@ describe('a game', () => {
     expect(one).toMatchObject({ guesses: [2020, 2021, 2022], streak: 1, lastDone: 5 });
     const two = play(JSON.stringify(one), 6);
     expect(two.streak).toBe(2);
-    expect(openDay(JSON.stringify(two), 6, 3)).toEqual(two);
-    expect(openDay(JSON.stringify(two), 7, 3)).toMatchObject({ guesses: [], streak: 2 });
-    expect(openDay(JSON.stringify(two), 8, 3).streak).toBe(0);
+    expect(openDay(JSON.stringify(two), 6, 'a')).toEqual(two);
+    expect(openDay(JSON.stringify(two), 7, 'a')).toMatchObject({ guesses: [], streak: 2 });
+    expect(openDay(JSON.stringify(two), 8, 'a').streak).toBe(0);
     expect(play(JSON.stringify(two), 8).streak).toBe(1);
+  });
+  it('starts over when the lines of the day changed, keeping the streak', () => {
+    const s = play(null, 5);
+    expect(openDay(JSON.stringify(s), 5, 'b')).toMatchObject({ set: 'b', guesses: [], streak: 1, lastDone: 5 });
+  });
+  it("knows a tab left open since yesterday", () => {
+    const today = JSON.stringify(play(null, 6));
+    expect([isStale(today, 5), isStale(today, 6), isStale(null, 5), isStale('null', 5)]).toEqual([true, false, false, false]);
   });
   it('takes no fourth guess', () => {
     const s = play(null, 5);
     expect(addGuess(s, 2023, 3)).toBe(s);
   });
   it('starts afresh from what it cannot read', () => {
-    for (const raw of ['{', 'null', '{"day":5}', '{"day":5,"streak":1,"lastDone":4,"guesses":["x"]}']) expect(openDay(raw, 5, 3)).toMatchObject({ guesses: [], streak: 0 });
+    for (const raw of ['{', 'null', '{"day":5}', '{"day":5,"set":"a","streak":1,"lastDone":4,"guesses":["x"]}']) expect(openDay(raw, 5, 'a')).toMatchObject({ guesses: [], streak: 0 });
   });
 });
 

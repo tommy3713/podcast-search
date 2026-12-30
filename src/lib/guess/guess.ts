@@ -3,7 +3,7 @@
 // questions.json, each read in its context and picked by the owner; this file holds the rules.
 export const GUESS_PATH = '/guess';
 export const PER_DAY = 3;
-const FIRST_DAY = '2027-01-01';
+const FIRST_DAY = '2026-12-30';
 
 const DAY_MS = 86_400_000;
 
@@ -29,14 +29,16 @@ export const squares = (marks: Mark[]) => marks.map((m) => SQUARE[m]).join('');
 export const shareText = (day: number, marks: Mark[], url: string) =>
   `股癌猜年份 #${day}　${marks.filter((m) => m === 'hit').length}/${marks.length}\n${squares(marks)}\n${url}`;
 
-// What the browser keeps, in localStorage; nothing of it is sent
-export type Saved = { day: number; guesses: number[]; streak: number; lastDone: number; shared: boolean };
+// What the browser keeps, in localStorage; nothing of it is sent. `set`: the lines guessed at
+// (setOf), since adding lines to the file moves the days of a later round
+export type Saved = { day: number; set: string; guesses: number[]; streak: number; lastDone: number; shared: boolean };
 export const STORE_KEY = 'gooaye-guess';
+export const setOf = (questions: { no: number; t: number }[]) => questions.map((q) => `${q.no}:${q.t}`).join(' ');
 
 // What was kept, as it stands on `day`: a new day starts with no guesses, and a day missed ends
-// the streak
-export function openDay(raw: string | null, day: number, questions: number): Saved {
-  const fresh: Saved = { day, guesses: [], streak: 0, lastDone: 0, shared: false };
+// the streak. Other lines than the ones guessed at: they start over, the streak stands.
+export function openDay(raw: string | null, day: number, set: string): Saved {
+  const fresh: Saved = { day, set, guesses: [], streak: 0, lastDone: 0, shared: false };
   let s: Partial<Saved>;
   try {
     s = JSON.parse(raw ?? '') as Partial<Saved>;
@@ -46,8 +48,18 @@ export function openDay(raw: string | null, day: number, questions: number): Sav
   const int = (x: unknown): x is number => Number.isInteger(x);
   if (!s || !int(s.day) || !int(s.streak) || !int(s.lastDone) || !Array.isArray(s.guesses) || !s.guesses.every(int)) return fresh;
   const streak = s.lastDone >= day - 1 ? s.streak : 0;
-  if (s.day !== day) return { ...fresh, streak, lastDone: s.lastDone };
-  return { day, guesses: s.guesses.slice(0, questions), streak, lastDone: s.lastDone, shared: s.shared === true };
+  if (s.day !== day || s.set !== set) return { ...fresh, streak, lastDone: s.lastDone };
+  return { day, set, guesses: s.guesses, streak, lastDone: s.lastDone, shared: s.shared === true };
+}
+
+// Whether the browser already holds a later day than `day`: a tab left open since yesterday must
+// not write over what another tab played today
+export function isStale(raw: string | null, day: number): boolean {
+  try {
+    return (JSON.parse(raw ?? '') as Partial<Saved> | null)?.day! > day;
+  } catch {
+    return false;
+  }
 }
 
 export function addGuess(s: Saved, year: number, questions: number): Saved {
