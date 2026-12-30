@@ -123,6 +123,7 @@ function topics(card: RecapCard) {
   const [first, second, ...rest] = card.rows as [RecapRow, RecapRow | undefined, ...RecapRow[]];
   const room = W - 2 * PAD;
   const big = sizeFor(first.name, 410, room);
+  const nextSize = second ? sizeFor(second.name, 150, room - 150) : 0;
   return (
     <Poster bg="#ffd21f" ink={ink}>
       <div style={at(PAD, 64, { fontSize: 40 })}>除了股票，2026 最常聊</div>
@@ -131,7 +132,7 @@ function topics(card: RecapCard) {
         <Heavy size={92} color="#e0301e">{first.shown}</Heavy>
         {second && (
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 22, marginTop: 26 }}>
-            <Heavy size={sizeFor(second.name, 150, room - 150)} color={ink}>{second.name}</Heavy>
+            <Heavy size={nextSize} color={ink}>{cut(second.name, nextSize, room - 144)}</Heavy>
             <Heavy size={52} color="#e0301e">{second.shown}</Heavy>
           </div>
         )}
