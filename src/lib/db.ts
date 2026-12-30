@@ -340,6 +340,16 @@ const MIGRATIONS: string[] = [
   CREATE INDEX shares_ask ON shares (ask_id);
   CREATE INDEX shares_user ON shares (user_id, created_at);
   `,
+  // How many browsers a day started, finished and shared the daily quiz (src/lib/guess/stats.ts):
+  // counts only, nothing about who
+  `
+  CREATE TABLE guess_daily (
+    date  TEXT    NOT NULL,                      -- YYYY-MM-DD, Asia/Taipei
+    event TEXT    NOT NULL,                      -- start | finish | again | share
+    count INTEGER NOT NULL,
+    PRIMARY KEY (date, event)
+  ) WITHOUT ROWID;
+  `,
 ];
 
 export function defaultDbPath(): string {

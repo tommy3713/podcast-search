@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { sitemapEpisodes } from '@/lib/episodes';
+import { GUESS_PATH } from '@/lib/guess/guess';
 import { RECAP_PATH } from '@/lib/recap';
 import { recapData } from '@/lib/recap-data';
 import { SITE_URL } from '@/lib/seo';
@@ -39,6 +40,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }),
     ...topicItems.map((i) => ({ url: `${SITE_URL}${topicHref(i)}`, lastModified: i.episodes[0]!.publishedAt, changeFrequency: 'monthly' as const })),
     ...(recap ? [{ url: `${SITE_URL}${RECAP_PATH}`, lastModified: latest, changeFrequency: 'monthly' as const }] : []),
+    { url: `${SITE_URL}${GUESS_PATH}`, changeFrequency: 'daily' },
     { url: `${SITE_URL}/about`, changeFrequency: 'yearly' },
   ];
 }

@@ -117,6 +117,7 @@ export function formatStats(title: string, s: AskStats, questions: { day: string
     ...(s.good + s.bad
       ? [`評分 ${RATING_ICON.good} ${s.good}・${RATING_ICON.bad} ${s.bad}${s.rateable !== undefined ? `（${s.rateable} 個回答中）` : ''}`]
       : []),
+    ...(s.guess?.start ? [`🎯 猜年份 開始 ${s.guess.start}・玩完 ${s.guess.finish}・連續玩 ${s.guess.again}・分享 ${s.guess.share}`] : []),
   ];
   if (questions.length) {
     lines.push('', '❓ 沒有出處的問題：', ...questions.map((q) => `・${q.day.slice(5)} ${q.question.slice(0, 60)}`));

@@ -1,6 +1,7 @@
 // Reading ask_log back: the Telegram bot's /stats and /questions and the admin's 問答紀錄
 // page (/admin/asks) both come through here, so they count and describe questions alike.
 // Rows are purged after ASK_LOG_DAYS; nothing here keeps anything longer.
+import { type GuessCounts, guessCounts } from '../guess/stats.ts';
 import { createHash } from 'node:crypto';
 import { type DB, hasColumn, hasTable, toDbTime } from '../db.ts';
 import { likePattern } from '../fts.ts';
@@ -55,6 +56,7 @@ export type AskStats = {
   anon?: number; // of `asks`, asked without a login (askStats only)
   anonFull?: number; // Taipei days in the span whose questions without a login hit ANON_SITE_DAILY_LIMIT (askStats only)
   entries?: EntryCount[]; // `asks` by the page they came from, every entry in ENTRIES' order (askStats only; absent where the column isn't)
+  guess?: GuessCounts; // the daily quiz's days in the span (askStats only; absent where the table isn't)
   anonFullCut?: boolean; // the span reaches past the 7 days ask_usage keeps, so anonFull counts only those
 };
 
@@ -105,7 +107,8 @@ export function askStats(db: DB, since: Date): AskStats {
     )
     .get(from, ANON_SITE_DAILY_LIMIT) as { anonFull: number };
   const entries = hasColumn(db, 'ask_log', 'entry') ? { entries: entryStats(db, since) } : {};
-  const extra = { rateable, anon, anonFull, anonFullCut: from !== taipeiDate(since), ...entries };
+  const guess = guessCounts(db, taipeiDate(since));
+  const extra = { rateable, anon, anonFull, anonFullCut: from !== taipeiDate(since), ...entries, ...(guess ? { guess } : {}) };
   if (!hasColumn(db, 'ask_log', 'retry_of')) return { ...s, ...extra };
   const { n } = db.prepare(`SELECT COUNT(*) AS n FROM ask_log WHERE created_at >= ? AND ${RECORDED} AND retry_of IS NOT NULL`).get(toDbTime(since)) as { n: number };
   return { ...s, broad: n, ...extra };
