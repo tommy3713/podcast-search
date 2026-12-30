@@ -472,6 +472,9 @@ describe('runQuestion', () => {
       sources: [{ n: 1, ep: 709 }],
       toolCalls: [{ name: 'search_mentions', results: 1 }],
     });
+    // what the model got, word for word
+    expect(r.received).toHaveLength(1);
+    expect(r.received![0]).toMatch(/^<mention n="1" ep="709"/);
     expect(r.error).toBeUndefined();
     expect(r.costUsd).toBeCloseTo((2000 * 0.75 + 200 * 4.5) / 1e6);
     expect(r.judgeCostUsd).toBeGreaterThan(0);

@@ -313,13 +313,23 @@ function runCard(r, i, q, kinds) {
     expected.length > 0 && [h('h3', {}, `預期集數${q.needed < expected.length ? `（至少 ${q.needed} 集）` : ''}`), h('div', { class: 'eps' }, expected.map((e) => (r.citedEps.includes(e) ? chip(e, 'cited', ' ✓ 有引用') : r.retrievedEps.includes(e) ? chip(e, '', ' 搜到，沒引用') : chip(e, 'missing', ' 沒搜到'))))],
     extra.length > 0 && h('details', { class: 'small' }, h('summary', {}, `另外搜到 ${extra.length} 集，引用了 ${extra.filter((e) => r.citedEps.includes(e)).length} 集`), h('div', { class: 'eps' }, extra.map((e) => chip(e, r.citedEps.includes(e) ? 'cited' : '', r.citedEps.includes(e) && ' ✓')))),
     h('h3', {}, `搜尋（${r.searches.length} 次）`),
-    r.searches.map((c) => h('div', { class: 'small' }, searchText(c))),
+    r.searches.map((c) => h('div', { class: 'small' }, searchText(c), c.received && receivedView(c.received, r, at))),
     h('h3', {}, '回答'), h('div', { class: 'answer' }, answer.length ? answer : h('p', { class: 'muted' }, '沒有回答')),
     r.points.length > 0 && [h('h3', {}, '檢查點'), r.points.map((p, k) => h('div', { class: 'check' }, h('span', { class: p.ok ? 'ok' : 'no' }, p.ok ? '✓' : '✕'), h('div', {}, g?.points[k] ?? `檢查點 ${k + 1}`, h('div', { class: 'small muted' }, p.reason))))],
     r.citedSources === null ? h('p', { class: 'small muted' }, '這份舊結果沒存引用的片段。') : r.citedSources.length > 0 && h('details', { open: true }, h('summary', {}, `引用的片段（${r.citedSources.length}）`), r.citedSources.map((s) => h('div', { class: 'passage', id: pid(s.n) }, h('b', {}, `[${s.n}] `), at(s), h('p', {}, s.text), (r.support ?? []).filter((v) => v.n === s.n && !v.ok).map((v) => h('p', { class: 'small no' }, `✕ 沒講到第 ${v.line} 行：${v.reason}`))))),
     r.supportError && h('p', { class: 'small muted' }, `出處檢查失敗：${r.supportError}`),
-    r.otherSources.length > 0 && h('details', {}, h('summary', {}, `搜到但沒引用的片段（${r.otherSources.length}）`), h('div', { class: 'eps' }, r.otherSources.map((s) => h('span', { class: 'ep' }, `[${s.n}] `, s.t === undefined ? `EP${s.ep}` : at(s)))), r.otherSources.some((s) => s.t === undefined) && h('p', { class: 'small muted' }, '這份舊結果只存了集數，沒存時間。')),
+    // With what the model got saved, the searches above show these with their text
+    r.otherSources.length > 0 && !r.searches.some((c) => c.received) && h('details', {}, h('summary', {}, `搜到但沒引用的片段（${r.otherSources.length}）`), h('div', { class: 'eps' }, r.otherSources.map((s) => h('span', { class: 'ep' }, `[${s.n}] `, s.t === undefined ? `EP${s.ep}` : at(s)))), r.otherSources.some((s) => s.t === undefined) && h('p', { class: 'small muted' }, '這份舊結果只存了集數，沒存時間。')),
     h('p', { class: 'small muted', style: 'margin-bottom:0' }, `${(r.ms / 1000).toFixed(1)} 秒，$${r.costUsd.toFixed(4)}（含評分）`));
+}
+
+// What one search gave the model: every passage, the cited ones marked, then the notes
+function receivedView({ passages, notes }, r, at) {
+  const cited = new Set((r.citedSources ?? []).map((s) => s.n));
+  const used = passages.filter((p) => cited.has(p.n)).length;
+  return h('details', {}, h('summary', {}, passages.length ? `模型收到的內容（${passages.length} 段，引用了 ${used} 段）` : '模型收到的內容'),
+    passages.map((p) => h('div', { class: 'passage' }, h('b', {}, `[${p.n}] `), p.t === undefined ? `EP${p.ep}` : at(p), cited.has(p.n) ? h('span', { class: 'ok' }, ' ✓ 有引用') : h('span', { class: 'muted' }, ' 沒引用'), p.label && h('div', {}, p.label), h('p', {}, p.text))),
+    notes && h('div', { class: 'passage' }, h('b', {}, passages.length ? '附在後面的提醒' : '回覆'), h('p', {}, notes)));
 }
 
 function searchText(c) {
