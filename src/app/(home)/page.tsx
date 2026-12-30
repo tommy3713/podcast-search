@@ -14,6 +14,7 @@ import { FEED_PATH } from '@/lib/feed';
 import { formatDate, minutes, monthLabel, taipeiDate } from '@/lib/format';
 import { onThisDay } from '@/lib/on-this-day';
 import { clampPage, PER_PAGE, pageCount, pageOffset } from '@/lib/paging';
+import { GUESS_PATH } from '@/lib/guess/guess';
 import { RECAP_PATH, RECAP_YEAR, recapPromoted } from '@/lib/recap';
 import { SITE_NAME, shareMetadata } from '@/lib/seo';
 import { readDb } from '@/lib/server-db';
@@ -80,6 +81,13 @@ export default async function Home({ searchParams }: Props) {
         <Link className="card recap-promo" href={RECAP_PATH} prefetch={false}>
           <b>{RECAP_YEAR} 股癌年度回顧</b>
           <span>除了股票，這一年節目最常聊什麼？</span>
+          <span className="go" aria-hidden="true">→</span>
+        </Link>
+      )}
+      {page === 1 && (
+        <Link className="card guess-promo" href={GUESS_PATH} prefetch={false}>
+          <b>這是哪一年說的？</b>
+          <span>每天三句節目原話，猜年份</span>
           <span className="go" aria-hidden="true">→</span>
         </Link>
       )}

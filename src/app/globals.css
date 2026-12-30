@@ -892,3 +892,37 @@ blockquote.bare { font-family: var(--font-body); font-weight: 600; }
   .recap-grid { grid-template-columns: minmax(0, 1fr); }
   .recap-wall { padding: 18px; }
 }
+
+/* /guess, the daily quiz: which year was this said? */
+.guess-promo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 14px 18px; text-decoration: none; color: #fff; background: #2458c6; border-color: transparent; }
+.guess-promo b { font-size: 17px; font-weight: 800; }
+.guess-promo .go { margin-left: auto; font-weight: 700; }
+.guess-promo:hover .go { transform: translateX(3px); }
+.guess { max-width: 620px; margin-inline: auto; display: grid; gap: 18px; padding-block: 20px 32px; }
+.guess-head { display: grid; gap: 8px; }
+.guess-head h1 { margin: 0; font-size: clamp(30px, 8vw, 46px); font-weight: 900; line-height: 1.2; }
+.guess-head p, .guess-card p { margin: 0; }
+.guess-card { display: grid; gap: 18px; padding: 22px; outline: none; }
+.guess-progress { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); min-height: 24px; }
+.guess-card blockquote { margin: 0; font-size: clamp(21px, 5.4vw, 27px); font-weight: 700; line-height: 1.6; text-indent: -.5em; padding-left: .5em; overflow-wrap: anywhere; }
+.guess-about { margin-top: -10px !important; }
+.guess-years { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.guess-years button { min-height: 52px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; }
+.guess-years button:hover:enabled { border-color: #2458c6; background: var(--accent-soft); }
+.guess-years button:disabled { cursor: default; color: var(--muted); }
+.guess-years button.right { background: #1d7a3a; border-color: #1d7a3a; color: #fff; }
+.guess-years button.wrong { border-color: var(--fg); color: var(--fg); text-decoration: line-through; }
+.guess-answer { display: grid; gap: 6px; }
+.guess-answer b { font-size: 19px; }
+.guess-listen { display: flex; flex-wrap: wrap; gap: 8px; }
+.guess-next { min-height: 52px; border: 0; border-radius: 10px; background: #2458c6; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+.guess-next:hover { background: #1c49a8; }
+.guess-score { display: grid; justify-items: center; gap: 4px; padding-block: 8px; }
+.guess-score b { font-size: 64px; font-weight: 900; line-height: 1.1; }
+.guess-squares { font-size: 34px; letter-spacing: 4px; }
+.guess-note { white-space: pre-wrap; }
+.guess-review { list-style: none; margin: 0; padding: 0; display: grid; }
+.guess-review li { display: grid; gap: 8px; padding-block: 16px; border-top: 1px solid var(--line); }
+.guess-review b { margin-right: 6px; color: #2458c6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .guess-review b { color: #8fb2ff; } }
+[data-theme="dark"] .guess-review b { color: #8fb2ff; }
