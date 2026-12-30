@@ -14,6 +14,7 @@ import { FEED_PATH } from '@/lib/feed';
 import { formatDate, minutes, monthLabel, taipeiDate } from '@/lib/format';
 import { onThisDay } from '@/lib/on-this-day';
 import { clampPage, PER_PAGE, pageCount, pageOffset } from '@/lib/paging';
+import { RECAP_PATH, RECAP_YEAR, recapPromoted } from '@/lib/recap';
 import { SITE_NAME, shareMetadata } from '@/lib/seo';
 import { readDb } from '@/lib/server-db';
 import { formatTimestamp } from '@/lib/summary';
@@ -75,6 +76,13 @@ export default async function Home({ searchParams }: Props) {
   return (
     <div className="home">
       <HomeSearch quota={{ limit: signedIn ? USER_DAILY_LIMIT : ANON_DAILY_LIMIT, signedIn }} />
+      {page === 1 && recapPromoted(today) && (
+        <Link className="card recap-promo" href={RECAP_PATH} prefetch={false}>
+          <b>{RECAP_YEAR} 股癌年度回顧</b>
+          <span>除了股票，這一年節目最常聊什麼？</span>
+          <span className="go" aria-hidden="true">→</span>
+        </Link>
+      )}
       {hero && (
         <article className="card hero">
           <div className="hero-top">

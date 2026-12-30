@@ -863,3 +863,32 @@ blockquote.bare { font-family: var(--font-body); font-weight: 600; }
 .admin-feedback-detail dl { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 14px; }
 .admin-feedback-detail dt { color: var(--muted); }
 .admin-feedback-detail dd { margin: 0; overflow-wrap: anywhere; }
+
+/* /2026, the year in review: a wall of posters (src/lib/og/recap-image.tsx), links under each */
+.recap-promo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 16px 18px; text-decoration: none; color: #141414; background: #ffd21f; border-color: transparent; }
+.recap-promo b { font-size: 19px; font-weight: 800; }
+.recap-promo .go { margin-left: auto; font-weight: 700; }
+.recap-promo:hover .go { transform: translateX(3px); }
+.home.recap { max-width: 1160px; gap: 28px; }
+.recap-head { display: grid; gap: 12px; padding-block: 20px 4px; }
+.recap-head h1 { margin: 0; font-size: clamp(34px, 8vw, 68px); font-weight: 900; line-height: 1.15; letter-spacing: -.01em; }
+.recap-head p, .recap-wall p, .recap-end p { margin: 0; }
+.recap-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 20px; align-items: start; }
+.recap-card { display: grid; gap: 12px; min-width: 0; scroll-margin-top: calc(env(safe-area-inset-top, 0px) + 72px); }
+.recap-card img { display: block; width: 100%; height: auto; border-radius: 6px; background: var(--line); }
+.recap-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.recap-links:empty { display: none; }
+.recap-links .chip { text-decoration: none; color: inherit; }
+.recap-links .chip:hover { border-color: var(--accent); color: var(--accent); }
+.save-image { display: grid; gap: 6px; justify-items: start; }
+.recap-wall { padding: 22px 24px; display: grid; gap: 12px; }
+.recap-wall h2, .recap-end h2 { margin: 0; font-size: 20px; }
+.recap-wall ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.recap-wall a { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 0 6px; border-radius: 10px; background: var(--bg); color: var(--fg); font-size: 24px; text-decoration: none; white-space: nowrap; }
+.recap-wall a:hover { background: var(--accent-soft); }
+.recap-end { display: grid; gap: 12px; }
+@media (max-width: 900px) { .recap-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .recap-grid { grid-template-columns: minmax(0, 1fr); }
+  .recap-wall { padding: 18px; }
+}
