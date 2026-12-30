@@ -57,9 +57,11 @@ describe('buildRecap', () => {
     expect(text).not.toMatch(/台積電|諾亞/);
   });
 
-  it('counts words within a segment, never across two', () => {
-    episode(1, '2026-01-10T04:00:00.000Z', { says: ['其實其實我覺得', '這其', '實在'] });
-    expect(card('words')!.rows.map((r) => [r.name, r.value])).toEqual([['「其實」', 2], ['「我覺得」', 1]]);
+  it('counts the episodes a category came up in, and leaves the shop out of the games', () => {
+    episode(1, '2026-01-10T04:00:00.000Z', { mentions: [['遊戲', '寶可夢'], ['遊戲', '英雄聯盟'], ['遊戲', 'Steam']] });
+    episode(2, '2026-01-14T04:00:00.000Z', { mentions: [['遊戲', '寶可夢']] });
+    expect(card('games')!.big).toEqual({ value: '2', unit: '集' });
+    expect(JSON.stringify(build()!.cards)).not.toContain('Steam');
   });
 
   it('counts sponsors of the year', () => {
@@ -76,9 +78,10 @@ describe('buildRecap', () => {
   });
 
   it('leaves out a transcript that does not parse', () => {
-    episode(1, '2026-01-10T04:00:00.000Z', { says: ['其實'] });
-    db.prepare(`UPDATE episodes SET segments_json = '{'`).run();
-    expect(card('words')).toBeUndefined();
+    episode(1, '2026-01-10T04:00:00.000Z', { says: ['字'.repeat(20_000)] });
+    episode(2, '2026-01-14T04:00:00.000Z', { says: ['字'] });
+    db.prepare(`UPDATE episodes SET segments_json = '{' WHERE episode_no = 2`).run();
+    expect(card('overview')!.rows[1]!.shown).toBe('2 萬個中文字');
   });
 });
 

@@ -19,6 +19,8 @@ export const recapPromoted = (today = taipeiDate()) => today >= PROMO.from && to
 
 // Topic categories the cards leave out
 const LEFT_OUT = new Set(['family', 'holidays']);
+// Mentioned with the games, but a shop
+const NOT_A_GAME = new Set(['steam']);
 
 // The year's story, in his own words from the transcript, each heard in its context (a mention
 // can be a listener's message: 明年也要來挑戰全馬 in EP725 is). `text` says what happened;
@@ -30,9 +32,6 @@ const JOURNEY: { no: number; t: number; text: string; quote: string }[] = [
   { no: 700, t: 162, text: '在東京巨蛋打棒球', quote: '第二次正式的比賽，就在東京巨蛋' },
   { no: 719, t: 295, text: '跑完半馬，2 小時 8 分', quote: '跑了2小時又8分鐘，完成了21K' },
 ];
-
-// Everyday words worth counting. None that is part of another here, so nothing counts twice.
-const WORDS = ['其實', '真的', '我覺得', '老婆', '超級'];
 
 export type RecapRow = {
   name: string;
@@ -52,7 +51,7 @@ export type RecapCard = {
   rows: RecapRow[];
   note?: string;
 };
-export type RecapEpisode = { no: number; title: string };
+export type RecapEpisode = { no: number; title: string; minutes: number };
 export type Recap = { version: string; first: number; last: number; from: string; to: string; cards: RecapCard[]; episodes: RecapEpisode[] };
 
 type Row = { no: number; title: string; publishedAt: string; duration: number | null; segments: string | null };
@@ -83,7 +82,7 @@ function counted(topics: TopicIndex, slug: string, year: number): Counted[] {
       year: item.episodes.filter((e) => inYear(e.publishedAt, year)).length,
       before: item.episodes.filter((e) => Number(taipeiDate(new Date(e.publishedAt)).slice(0, 4)) < year).length,
     }))
-    .filter((c) => c.year > 0)
+    .filter((c) => c.year > 0 && !NOT_A_GAME.has(c.item.slug))
     .sort((a, b) => b.year - a.year);
 }
 
@@ -95,11 +94,13 @@ const topicRow = ({ item, year }: Counted): RecapRow => ({
   ...(item.episodes.length >= TOPIC_INDEX_MIN_EPISODES ? { href: topicHref(item) } : {}),
 });
 
-const TOPIC_CARDS: { slug: string; title: string; unit: string }[] = [
-  { slug: 'games', title: '聊過的電玩', unit: '款' },
-  { slug: 'media', title: '聊過的書影音', unit: '個' },
-  { slug: 'travel', title: '聊過的地方', unit: '個' },
-  { slug: 'food', title: '聊過的吃的喝的', unit: '樣' },
+// Their big number is episodes, not things: a category also holds shops, fairs and people, so
+// counting its items as 120 款電玩 would be wrong
+const TOPIC_CARDS: { slug: string; title: string }[] = [
+  { slug: 'games', title: '聊到電玩' },
+  { slug: 'media', title: '聊到書影音' },
+  { slug: 'travel', title: '聊到旅遊' },
+  { slug: 'food', title: '聊到吃喝' },
 ];
 
 // 妮姬, or 皮諾可可、紅酒 when they tie; three or more tied say how many instead
@@ -111,30 +112,18 @@ function leaders(list: Counted[]): string {
 
 const HAN = /\p{Script=Han}/gu;
 
-// How often each word is said and in how many episodes, and how many Chinese characters in all
-function readTranscripts(rows: Row[]) {
-  const words = new Map(WORDS.map((w) => [w, { times: 0, episodes: 0 }]));
+// How many Chinese characters he said (or read out)
+function countChars(rows: Row[]): number {
   let chars = 0;
-  let read = 0;
   for (const r of rows) {
-    let segments: unknown;
     try {
-      segments = r.segments && JSON.parse(r.segments);
+      const segments: unknown = r.segments && JSON.parse(r.segments);
+      if (Array.isArray(segments)) for (const s of segments as Segment[]) chars += s.text.match(HAN)?.length ?? 0;
     } catch {
-      continue;
-    }
-    if (!Array.isArray(segments)) continue;
-    read++;
-    // A line per segment, so no word is made of the end of one and the start of the next
-    const text = (segments as Segment[]).map((s) => s.text).join('\n');
-    chars += text.match(HAN)?.length ?? 0;
-    for (const [w, c] of words) {
-      const times = text.split(w).length - 1;
-      c.times += times;
-      if (times) c.episodes++;
+      // Counted without it
     }
   }
-  return { words, chars, read };
+  return chars;
 }
 
 export function buildRecap(db: DB, topics: TopicIndex, sponsors: SponsorIndex, version: string, year = RECAP_YEAR): Recap | null {
@@ -151,7 +140,7 @@ export function buildRecap(db: DB, topics: TopicIndex, sponsors: SponsorIndex, v
   const cards: RecapCard[] = [];
 
   const seconds = rows.reduce((s, r) => s + (r.duration ?? 0), 0);
-  const { words, chars, read } = readTranscripts(rows);
+  const chars = countChars(rows);
   const hours = Math.round(seconds / 3600);
   const [days, rest] = [Math.floor(hours / 24), hours % 24];
   const longest = rows.reduce((a, b) => ((b.duration ?? 0) > (a.duration ?? 0) ? b : a));
@@ -174,7 +163,7 @@ export function buildRecap(db: DB, topics: TopicIndex, sponsors: SponsorIndex, v
       id: 'journey',
       title: '從一支網球拍到半馬',
       big: { value: '21', unit: '公里' },
-      lead: tennis && tennis.year > tennis.before ? `網球今年聊了 ${tennis.year} 集，往年加起來才 ${tennis.before} 集` : '今年最熱血的一條故事線',
+      lead: tennis && tennis.year > tennis.before ? `網球這一年聊了 ${tennis.year} 集，往年加起來才 ${tennis.before} 集` : '這一年最熱血的一條故事線',
       rows: moments.map((j) => ({
         name: j.text,
         value: null,
@@ -202,21 +191,8 @@ export function buildRecap(db: DB, topics: TopicIndex, sponsors: SponsorIndex, v
   for (const c of TOPIC_CARDS) {
     const list = counted(topics, c.slug, year);
     if (!list.length) continue;
-    cards.push({ id: c.slug, title: c.title, big: { value: n(list.length), unit: c.unit }, lead: after('最常聊到的是', leaders(list)), rows: topRows(list, (x) => x.year, 5).map(topicRow) });
-  }
-
-  const said = [...words].filter(([, c]) => c.times > 0).sort((a, b) => b[1].times - a[1].times);
-  if (said.length && read) {
-    const [top, c] = said[0]!;
-    const wife = words.get('老婆')!;
-    cards.push({
-      id: 'words',
-      title: '口頭禪排行',
-      big: { value: n(c.times), unit: '次' },
-      lead: `「${top}」平均一集 ${n(Math.round(c.times / read))} 次${wife.episodes ? `；「老婆」在 ${wife.episodes} 集出現` : ''}`,
-      rows: said.map(([w, x]) => ({ name: `「${w}」`, value: x.times, shown: `${n(x.times)} 次` })),
-      note: '照逐字稿數的，含他唸的聽眾來信和業配。',
-    });
+    const episodes = new Set(list.flatMap((x) => x.item.episodes.filter((e) => inYear(e.publishedAt, year)).map((e) => e.no)));
+    cards.push({ id: c.slug, title: c.title, big: { value: n(episodes.size), unit: '集' }, lead: after('最常聊到的是', leaders(list)), rows: topRows(list, (x) => x.year, 5).map(topicRow) });
   }
 
   const paid = listedSponsors(sponsors)
@@ -240,6 +216,6 @@ export function buildRecap(db: DB, topics: TopicIndex, sponsors: SponsorIndex, v
     from: formatDate(rows[0]!.publishedAt),
     to: formatDate(rows.at(-1)!.publishedAt),
     cards,
-    episodes: rows.map((r) => ({ no: r.no, title: r.title })),
+    episodes: rows.map((r) => ({ no: r.no, title: r.title, minutes: (r.duration ?? 0) / 60 })),
   };
 }

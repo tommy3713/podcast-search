@@ -79,7 +79,7 @@ export default async function Home({ searchParams }: Props) {
       {page === 1 && recapPromoted(today) && (
         <Link className="card recap-promo" href={RECAP_PATH} prefetch={false}>
           <b>{RECAP_YEAR} 股癌年度回顧</b>
-          <span className="muted">除了股票，今年節目最常聊什麼？</span>
+          <span>除了股票，這一年節目最常聊什麼？</span>
           <span className="go" aria-hidden="true">→</span>
         </Link>
       )}

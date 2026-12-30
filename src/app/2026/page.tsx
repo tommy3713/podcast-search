@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { SaveImage, ShareTools } from '@/components/ShareTools';
 import { PlayTs, StockPlayer } from '@/components/StockPlayer';
-import { RECAP_PATH, RECAP_YEAR, type RecapCard, type RecapRow } from '@/lib/recap';
+import { RECAP_PATH, RECAP_YEAR, type RecapCard } from '@/lib/recap';
 import { recapData } from '@/lib/recap-data';
 import type { PlayPoint } from '@/lib/seek';
 import { SITE_NAME } from '@/lib/seo';
@@ -16,7 +16,7 @@ const TITLE = `${RECAP_YEAR} 股癌年度回顧`;
 export async function generateMetadata(): Promise<Metadata> {
   const recap = await recapData();
   if (!recap) return { title: '找不到這一頁' };
-  const description = `《股癌》${RECAP_YEAR} 年 ${recap.episodes.length} 集聊了什麼：盤外話題、電玩、音樂、旅遊、美食、口頭禪和業配排行，每張都能存成圖。非官方粉絲整理。`;
+  const description = `《股癌》${RECAP_YEAR} 年 ${recap.episodes.length} 集聊了什麼：盤外話題、電玩、音樂、旅遊、美食和業配排行，每張都能存成圖。非官方粉絲整理。`;
   return {
     title: { absolute: `${TITLE}・${SITE_NAME}` },
     description,
@@ -26,51 +26,35 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const imageOf = (id: string) => ({ url: `${RECAP_PATH}/image/${id}`, name: `gooaye-${RECAP_YEAR}-${id}.png` });
+// `v`: a new URL when the numbers change, past any cached copy
+const imageOf = (id: string, version: string) => ({ url: `${RECAP_PATH}/image/${id}?v=${encodeURIComponent(version)}`, name: `gooaye-${RECAP_YEAR}-${id}.png` });
 
-function Row({ row, max, point }: { row: RecapRow; max: number; point: PlayPoint | null }) {
-  const name = row.href ? (
-    <Link href={row.href} prefetch={false}>
-      {row.name}
-    </Link>
-  ) : (
-    row.name
-  );
-  return (
-    <li>
-      <span className="n">{name}</span>
-      <span className="v">{row.shown}</span>
-      {row.value !== null && <span className="b" style={{ width: `${(row.value / max) * 100}%` }} aria-hidden="true" />}
-      {row.quote && (
-        <span className="q">
-          「{row.quote}」
-          {row.play && (
-            <span className="at">
-              EP{row.play.no} <PlayTs episodeNo={row.play.no} t={row.play.t} point={point} />
-            </span>
-          )}
-        </span>
-      )}
-    </li>
-  );
-}
+// What the poster says, for those who can't see it
+const altOf = (c: RecapCard) => `${c.title}：${c.big.value} ${c.big.unit}。${c.lead}。${c.rows.map((r) => `${r.name} ${r.shown}`).join('，')}`;
 
-function Card({ card, points }: { card: RecapCard; points: Map<string, PlayPoint | null> }) {
-  const max = Math.max(1, ...card.rows.map((r) => r.value ?? 0));
+// A card's poster, with what it names under it: the pages to open, the moments to play
+function Card({ card, points, version, eager }: { card: RecapCard; points: Map<string, PlayPoint | null>; version: string; eager: boolean }) {
+  const image = imageOf(card.id, version);
   return (
-    <section className="card recap-card" id={card.id} aria-labelledby={`recap-${card.id}`}>
-      <h2 id={`recap-${card.id}`}>{card.title}</h2>
-      <p className="recap-big">
-        <b>{card.big.value}</b> {card.big.unit}
-      </p>
-      <p className="recap-lead">{card.lead}</p>
-      <ul className="recap-rows">
-        {card.rows.map((r) => (
-          <Row key={r.name} row={r} max={max} point={(r.play && points.get(`${r.play.no}:${r.play.t}`)) ?? null} />
-        ))}
-      </ul>
-      {card.note && <p className="fine">{card.note}</p>}
-      <SaveImage image={imageOf(card.id)} of={card.title} />
+    <section className="recap-card" id={card.id} aria-label={card.title}>
+      {/* A drawn PNG from this site at the size it is saved in: nothing for next/image to do */}
+      <img src={image.url} alt={altOf(card)} width={1080} height={1350} loading={eager ? undefined : 'lazy'} />
+      <div className="recap-links">
+        {card.rows.map((r) =>
+          r.play ? (
+            <PlayTs key={r.name} className="chip" episodeNo={r.play.no} t={r.play.t} point={points.get(`${r.play.no}:${r.play.t}`) ?? null}>
+              ▶ {r.name}
+            </PlayTs>
+          ) : (
+            r.href && (
+              <Link key={r.name} className="chip" href={r.href} prefetch={false}>
+                {r.name}
+              </Link>
+            )
+          ),
+        )}
+      </div>
+      <SaveImage image={image} of={card.title} />
     </section>
   );
 }
@@ -83,7 +67,7 @@ export default async function RecapPage() {
   const points = stockPlayPoints(db, { episodes: plays.map((p) => ({ no: p.no, notes: [{ t: p.t, text: '' }] })) });
   const audioOf = db.prepare(`SELECT audio_url AS url FROM episodes WHERE episode_no = ? AND status = 'done'`);
   const audio = Object.fromEntries(plays.flatMap((p) => ((r) => (r ? [[p.no, r.url]] : []))(audioOf.get(p.no) as { url: string } | undefined)));
-  const tools = <ShareTools path={RECAP_PATH} image={imageOf(recap.cards[0]!.id)} />;
+  const tools = <ShareTools path={RECAP_PATH} image={imageOf(recap.cards[0]!.id, recap.version)} />;
 
   return (
     <StockPlayer audio={audio}>
@@ -96,12 +80,12 @@ export default async function RecapPage() {
           {tools}
         </header>
         <div className="recap-grid">
-          {recap.cards.map((c) => (
-            <Card key={c.id} card={c} points={points} />
+          {recap.cards.map((c, i) => (
+            <Card key={c.id} card={c} points={points} version={recap.version} eager={i < 2} />
           ))}
         </div>
         <section className="card recap-wall" aria-labelledby="recap-wall">
-          <h2 id="recap-wall">今年的每一集</h2>
+          <h2 id="recap-wall">2026 的每一集</h2>
           <p className="muted">從第一集排到最後一集，點一個就打開那集。</p>
           <ol>
             {recap.episodes.map((e) => (
