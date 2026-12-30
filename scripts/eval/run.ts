@@ -23,6 +23,7 @@ export async function runQuestion(q: GoldenQuestion, deps: RunDeps): Promise<Run
   const recorder = new AnswerRecorder();
   const refs = new Map<number, SourceRef>();
   const texts = new Map<number, CitedSource>();
+  const received: string[] = [];
   const started = Date.now();
   let error: string | undefined;
   // --broad: the first answer, as the site would have logged it, only to say what it searched
@@ -48,6 +49,7 @@ export async function runQuestion(q: GoldenQuestion, deps: RunDeps): Promise<Run
       trace,
       signal,
       ...(broaden ? { broaden } : {}),
+      onToolOutput: (output) => received.push(output),
       emit: (e) => {
         recorder.see(e);
         if (e.type === 'sources') {
@@ -113,6 +115,7 @@ export async function runQuestion(q: GoldenQuestion, deps: RunDeps): Promise<Run
     pass: runPassed(checks, error),
     checks,
     toolCalls: trace.toolCalls,
+    received,
     ms,
     costUsd: askCost(ASK_MODEL, trace),
     judgeCostUsd,

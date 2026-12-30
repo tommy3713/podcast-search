@@ -38,6 +38,20 @@ export function failureKinds(r: RunResult): FailureKind[] {
   return kinds;
 }
 
+// One search's result as the model got it (agent.ts, runTool), taken apart for the page: the
+// passages, whose text can't hold a tag (escapeSourceText), and what is around them, the notes
+export function readReceived(output: string) {
+  const passages: { n: number; ep: number; label: string | null; text: string }[] = [];
+  const notes = output
+    .replace(/<(transcript|mention) n="(\d+)" ep="(\d+)"([^>]*)>([^<]*)<\/\1>/g, (_, _tag, n: string, ep: string, attrs: string, text: string) => {
+      const [, category, name] = /category="([^"]*)" name="([^"]*)"/.exec(attrs) ?? [];
+      passages.push({ n: Number(n), ep: Number(ep), label: name === undefined ? null : `${category}・${name}`, text: text.replace(/^\[\d+\] EP\d+ [\d-]+｜/, '') });
+      return '';
+    })
+    .trim();
+  return { passages, notes };
+}
+
 export type RunListItem = {
   name: string;
   // full: every question, in the trend. The others are listed apart.
@@ -221,7 +235,12 @@ export class EvalView {
           support: x.checks.support ?? null,
           citedSources: x.citedSources ?? null,
           otherSources: sources.filter((s) => !cited.has(s.n)),
-          searches: x.toolCalls,
+          searches: x.toolCalls.map((c, k) => {
+            const output = x.received?.[k];
+            if (output === undefined) return { ...c, received: null };
+            const { passages, notes } = readReceived(output);
+            return { ...c, received: { notes, passages: passages.map((p) => ({ ...p, t: sources.find((s) => s.n === p.n)?.t })) } };
+          }),
           ms: x.ms,
           costUsd: x.costUsd + x.judgeCostUsd + (x.supportCostUsd ?? 0),
         };

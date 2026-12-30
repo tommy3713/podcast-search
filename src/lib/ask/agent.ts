@@ -231,6 +231,8 @@ type Deps = {
   trace: AskTrace;
   // 擴大搜尋: answer again with more searches and no date range, told what was searched before
   broaden?: { queries: string[]; citedEps: number[] };
+  // Each search's result word for word as the model gets it, in the order of trace.toolCalls (the eval saves it)
+  onToolOutput?: (output: string) => void;
 };
 
 class SourceTable {
@@ -448,6 +450,7 @@ export async function answer(question: string, deps: Deps): Promise<void> {
       }
       const { output, log } = await runTool(call.name, call.arguments, deps, sources);
       logs.push(log);
+      deps.onToolOutput?.(output);
       input.push({ type: 'function_call_output', call_id: call.call_id, output });
     }
   }

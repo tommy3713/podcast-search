@@ -142,6 +142,9 @@ export type RunResult = RunFacts & {
   pass: boolean;
   checks: Checks;
   toolCalls: { name: string; args: unknown; results: number }[];
+  // What the model got back from each of toolCalls, word for word: the passages and the notes
+  // after them. Missing in older results.
+  received?: string[];
   ms: number;
   costUsd: number;
   judgeCostUsd: number;

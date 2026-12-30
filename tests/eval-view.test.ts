@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { currentPrompt, promptRecord } from '../scripts/eval/prompt.ts';
 import { type GoldenQuestion, questionHash } from '../scripts/eval/golden.ts';
 import type { Checks, EvalResult, RunResult } from '../scripts/eval/score.ts';
-import { EvalView, failureKinds } from '../scripts/eval/view-data.ts';
+import { EvalView, failureKinds, readReceived } from '../scripts/eval/view-data.ts';
 
 const golden: GoldenQuestion = { id: 'detail-01', type: 'detail', question: '問題？', expect_eps: [709], queries: [], points: ['說是 EP709'], must_not: [], refuse: false };
 const checks: Checks = { retrieved: true, cited: true, mustNot: [], refuse: null, misCited: [], points: [{ ok: true, reason: '有' }] };
@@ -42,6 +42,18 @@ describe('failureKinds', () => {
   it('tells a search that missed from an answer that ignored it, without counting the points again', () => {
     expect(failed({ retrieved: false, cited: false, points: wrong })).toEqual(['search']);
     expect(failed({ cited: false, points: wrong })).toEqual(['cite']);
+  });
+});
+
+describe('readReceived', () => {
+  it('takes the passages and the notes apart', () => {
+    const transcript = '<transcript n="3" ep="709" t="1:00" date="2026-11-01">[3] EP709 2026-11-01｜第一行\n［4］ 第二行</transcript>';
+    const mention = '<mention n="4" ep="700" t="0:05" date="2026-10-01" category="運動" name="網球" code="X">[4] EP700 2026-10-01｜每天打</mention>';
+    expect(readReceived(`${transcript}\n${mention}\n（提醒）`)).toEqual({
+      passages: [{ n: 3, ep: 709, label: null, text: '第一行\n［4］ 第二行' }, { n: 4, ep: 700, label: '運動・網球', text: '每天打' }],
+      notes: '（提醒）',
+    });
+    expect(readReceived('沒有找到相關片段')).toEqual({ passages: [], notes: '沒有找到相關片段' });
   });
 });
 
